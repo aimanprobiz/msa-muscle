@@ -1,4 +1,4 @@
-import { splitBook, type Book, type Part } from "./book";
+import { fits, splitBook, type Book, type EnglishFile, type Part } from "./book";
 import type { Counted } from "./pages";
 import type { Saved } from "./saved";
 
@@ -62,6 +62,23 @@ export async function saveBook(b: Book) {
     b = book;
   }
   await run("books", "readwrite", (s) => s.put(b));
+}
+
+/** Adds the English to a book on this device. The text, your place and your words stay as they are. */
+export async function saveEnglish(file: EnglishFile) {
+  const book = (await listBooks()).find((b) => b.id === file.book);
+  if (!book) throw new Error(`This is only the English for ${file.title}. Add the book file first, then this one.`);
+  const chapters = [...book.chapters];
+  const parts: [number, Part][] = [];
+  for (const [key, c] of Object.entries(file.chapters)) {
+    const i = Number(key);
+    const part = await loadPart(book.id, i);
+    if (!chapters[i] || !part?.paras || !fits(part.paras, c.words)) throw new Error("This English was made for another version of the book. Add the newest book file first.");
+    chapters[i] = { ...chapters[i], titleEn: c.title };
+    parts.push([i, { ...part, english: c.english }]);
+  }
+  for (const [i, part] of parts) await savePart(book.id, i, part);
+  await run("books", "readwrite", (s) => s.put({ ...book, credits: file.credits ?? book.credits, chapters }));
 }
 
 const dropParts = async (id: string) => {

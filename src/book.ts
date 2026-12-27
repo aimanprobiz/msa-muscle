@@ -122,3 +122,32 @@ export function parseBook(text: string): Book {
   }
   return b as Book;
 }
+
+/** A small file that adds the English to a book that is already on the device. */
+export interface EnglishFile {
+  format: "msa-muscle-english";
+  version: 1;
+  /** the id of the book, and its title for messages */
+  book: string;
+  title: string;
+  credits?: string;
+  /** by chapter number; `words` is how many words each paragraph has, to check that it's the same text */
+  chapters: Record<string, { title: string; words: number[]; english: English }>;
+}
+
+/** What "Add a book file" was given: a book, or the English for one. */
+export function parseFile(text: string): Book | EnglishFile {
+  let data: Partial<EnglishFile> | null = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // parseBook explains it
+  }
+  if (data?.format !== "msa-muscle-english") return parseBook(text);
+  if (data.version !== 1) throw new Error("This English file was made for a newer version of the app. Reload the app, then try again.");
+  if (!data.book || !data.chapters) throw new Error("This English file is damaged. Download it again.");
+  return data as EnglishFile;
+}
+
+/** Whether the English of a chapter belongs to this text. */
+export const fits = (paras: Token[][], words: number[]) => paras.length === words.length && paras.every((p, i) => p.length === words[i]);

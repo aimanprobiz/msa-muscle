@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { parseBook, type Book } from "./book";
+import { parseFile, type Book, type EnglishFile } from "./book";
 import { Colours } from "./Colours";
 import { Star } from "./Reader";
 import { forgetBook } from "./prep/desk";
-import { loadPlace, removeBook, saveBook, type Place, type Settings } from "./store";
+import { loadPlace, removeBook, saveBook, saveEnglish, type Place, type Settings } from "./store";
 
 interface Props {
   books: Book[];
@@ -25,15 +25,16 @@ export function Shelf({ books, settings, change, refresh, open, bring }: Props) 
     Promise.all(books.map(async (b) => [b.id, await loadPlace(b.id)] as const)).then((p) => setPlaces(Object.fromEntries(p))).catch(() => {});
   }, [books]);
 
-  async function add(load: Promise<Book>) {
+  async function add(load: Promise<Book | EnglishFile>) {
     setError(undefined);
     setBusy(true);
     try {
-      const book = await load;
-      await saveBook(book).catch(() => Promise.reject(new Error("The book couldn't be saved on this device. It may be out of space.")));
+      const file = await load;
+      if (file.format === "msa-muscle-english") await saveEnglish(file);
+      else await saveBook(file).catch(() => Promise.reject(new Error("The book couldn't be saved on this device. It may be out of space.")));
       navigator.storage?.persist?.().catch(() => {});
       await refresh();
-      open(book.id);
+      open(file.format === "msa-muscle-english" ? file.book : file.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The book couldn't be added.");
       setBusy(false);
@@ -68,7 +69,7 @@ export function Shelf({ books, settings, change, refresh, open, bring }: Props) 
       <div className="adds">
         <label className="add">
           {busy ? "Opening the book…" : "Add a book file"}
-          <input type="file" disabled={busy} accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f.text().then(parseBook)); }} />
+          <input type="file" disabled={busy} accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f.text().then(parseFile)); }} />
         </label>
         <label className="add line">
           Add a PDF
