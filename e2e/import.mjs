@@ -1,11 +1,13 @@
 // Adds a PDF in the built app, and reads it. Usage: npm run build, then:
 // node e2e/import.mjs text.pdf scan.pdf [folder for screenshots]
+// With APP=https://... it tests that address instead of the local build.
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
 
 const [pdf, scan, shots] = process.argv.slice(2);
-const server = spawn("npx", ["vite", "preview", "--port", "4182", "--strictPort"], { stdio: "pipe", detached: true });
-await new Promise((ok) => server.stdout.on("data", (d) => String(d).includes("4182") && ok()));
+const app = process.env.APP ?? "http://localhost:4182/";
+const server = process.env.APP ? undefined : spawn("npx", ["vite", "preview", "--port", "4182", "--strictPort"], { stdio: "pipe", detached: true });
+if (server) await new Promise((ok) => server.stdout.on("data", (d) => String(d).includes("4182") && ok()));
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
 let failed = 0;
 const check = (name, ok, info = "") => { console.log(ok ? "ok  " : "FAIL", name, info); failed += !ok; };
@@ -21,7 +23,7 @@ async function visit(name, options) {
   const start = page.getByRole("button", { name: "Start reading" });
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-  await page.goto("http://localhost:4182/");
+  await page.goto(app);
   await page.getByText("Add a PDF", { exact: true }).waitFor();
   await shot("shelf");
   await add(scan);
@@ -97,6 +99,6 @@ try {
   await visit("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 } finally {
   await browser.close();
-  process.kill(-server.pid);
+  if (server) process.kill(-server.pid);
 }
 process.exit(failed ? 1 : 0);
