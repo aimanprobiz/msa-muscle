@@ -1,5 +1,10 @@
 node_modules
 dist
+.env*
+*.local
+.vercel
+*.bundle
 *.book.json
 /books
 __pycache__
+repomix*
