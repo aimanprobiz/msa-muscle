@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { parseBook, type Book } from "./book";
+import { Import } from "./Import";
+import { forgetBook, prepareBook } from "./prep/desk";
 import { Reader } from "./Reader";
 import { defaults, listBooks, loadSettings, removeBook, saveBook, saveSettings, type Settings } from "./store";
 
@@ -8,6 +10,7 @@ export function App() {
   const [openId, setOpenId] = useState<string>();
   const [settings, setSettings] = useState<Settings>(defaults);
   const [error, setError] = useState<string>();
+  const [adding, setAdding] = useState<{ file?: File }>();
 
   useEffect(() => {
     Promise.all([listBooks(), loadSettings()])
@@ -15,6 +18,7 @@ export function App() {
         setSettings(s);
         setBooks(b);
         if (b.length === 1) setOpenId(b[0].id);
+        b.forEach((x) => prepareBook(x)); // go on with chapters that were not ready last time
       })
       .catch(() => {
         setBooks([]);
@@ -50,15 +54,34 @@ export function App() {
     }
   }
 
+  function pickPdf(file: File | undefined) {
+    setError(undefined);
+    if (file) setAdding({ file });
+  }
+
   if (!books) return null;
   const book = books.find((b) => b.id === openId);
   if (book) return <Reader key={book.id} book={book} settings={settings} change={change} close={() => setOpenId(undefined)} />;
+
+  if (adding) {
+    return (
+      <Import
+        file={adding.file}
+        close={() => setAdding(undefined)}
+        done={async (b) => {
+          setBooks(await listBooks());
+          setAdding(undefined);
+          setOpenId(b.id);
+        }}
+      />
+    );
+  }
 
   return (
     <main className="shelf">
       <h1>Your books</h1>
       {books.length === 0 && (
-        <p className="lead">Add a prepared book file once. After that it stays on this device and opens without internet.</p>
+        <p className="lead">Add a PDF with Arabic text. The app adds the tashkil and explains every word. The book stays on this device and opens without internet.</p>
       )}
       <ul>
         {books.map((b) => (
@@ -70,6 +93,8 @@ export function App() {
             <button
               className="quiet"
               onClick={async () => {
+                if (b.own && !confirm(`Remove "${b.title}" from this device? Your corrections to its text go too.`)) return;
+                forgetBook(b.id);
                 await removeBook(b.id);
                 setBooks(await listBooks());
               }}
@@ -79,10 +104,17 @@ export function App() {
           </li>
         ))}
       </ul>
-      <label className="add">
-        Add a book file
-        <input type="file" accept=".json,application/json" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ""; }} />
-      </label>
+      <div className="adds">
+        <label className="add">
+          Add a PDF
+          <input type="file" accept=".pdf,application/pdf" onChange={(e) => { pickPdf(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        <button className="line" onClick={() => { setError(undefined); setAdding({}); }}>Paste a text</button>
+        <label className="add line">
+          Add a book file
+          <input type="file" accept=".json,application/json" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      </div>
       {error && <p role="alert" className="error">{error}</p>}
     </main>
   );

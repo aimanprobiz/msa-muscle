@@ -1,0 +1,186 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Book } from "./book";
+import { checkPages } from "./prep/desk";
+import { joinPages, toParts } from "./prep/layout";
+import { drawPage, openPdf, PdfError, type Opened } from "./prep/pdf";
+import { saveBook, savePart } from "./store";
+
+const CREDITS = "Tashkil by CATT (Apache 2.0). Word data from Camel Morph MSA, CAMeL Lab (CC BY 4.0). Both were added automatically on this device and can be wrong.";
+
+interface Page {
+  text: string;
+  words: number;
+  unknown: string[];
+}
+
+interface Props {
+  /** the PDF, or nothing to paste a text */
+  file?: File;
+  close: () => void;
+  done: (b: Book) => void;
+}
+
+export function Import({ file, close, done }: Props) {
+  const [step, setStep] = useState(file ? "Opening the PDF…" : "");
+  const [error, setError] = useState<string>();
+  const [pdf, setPdf] = useState<Opened>();
+  const [pages, setPages] = useState<Page[]>(file ? [] : [{ text: "", words: 0, unknown: [] }]);
+  const [title, setTitle] = useState("");
+  const [at, setAt] = useState(0);
+  const [range, setRange] = useState<[number, number]>([1, 1]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!file) return;
+    let live = true;
+    let doc: Opened["doc"] | undefined;
+    const say = (s: string) => live && setStep(s);
+    (async () => {
+      const got = await openPdf(file, (n, of) => say(`Reading page ${n} of ${of}…`));
+      doc = got.doc;
+      if (!live) return void doc.loadingTask.destroy();
+      if (got.arabic < 20 * Math.min(got.pages.length, 10)) {
+        setError(
+          "The app found almost no Arabic text in this PDF. It is probably a scan, which means its pages are pictures. The app can't read scans yet. A PDF whose words you can select and copy will work.",
+        );
+        return;
+      }
+      say("Checking the words…");
+      const checked = await checkPages(got.pages, (n) =>
+        say(n.stage === "download" ? `Downloading the dictionary, only this once… ${Math.round(n.share * 100)}%` : `Checking the words… ${Math.round(n.share * 100)}%`),
+      );
+      if (!live) return;
+      const first = Math.max(0, checked.findIndex((p) => p.words >= 20));
+      setPages(checked);
+      setTitle(got.title);
+      setPdf(got);
+      setRange([first + 1, checked.length]);
+      setAt(first);
+      setStep("");
+    })().catch((e) => {
+      if (!live) return;
+      if (e instanceof PdfError) setError(e.message);
+      else if (e === "download") setError("The dictionary couldn't be downloaded. Connect to the internet and add the PDF again. The app needs this download only once.");
+      else setError("Something went wrong while reading this PDF. Try adding it again.");
+    });
+    return () => {
+      live = false;
+      void doc?.loadingTask.destroy();
+    };
+  }, [file]);
+
+  const chosen = useMemo(() => pages.slice(range[0] - 1, Math.max(range[0], range[1])), [pages, range]);
+  const words = useMemo(() => chosen.reduce((n, p) => n + (p.text.match(/[\u0621-\u064a]+/g)?.length ?? 0), 0), [chosen]);
+
+  async function start() {
+    const parts = toParts(joinPages(chosen.map((p) => p.text)));
+    if (!parts.length || !words) return setError("There is no Arabic text here yet.");
+    setSaving(true);
+    try {
+      const book: Book = {
+        format: "msa-muscle-book", version: 1, own: true, id: `own-${crypto.randomUUID()}`,
+        title: title.trim() || parts[0].title, credits: CREDITS, entries: [],
+        chapters: parts.map((p) => ({ title: p.title, paras: [] })),
+      };
+      for (const [i, p] of parts.entries()) await savePart(book.id, i, { raw: p.paras });
+      await saveBook(book);
+      navigator.storage?.persist?.().catch(() => {});
+      done(book);
+    } catch {
+      setSaving(false);
+      setError("The book couldn't be saved on this device. It may be out of space.");
+    }
+  }
+
+  const page = pages[at];
+  if (step || (file && !pdf)) {
+    return (
+      <main className="shelf">
+        <h1>{file?.name}</h1>
+        {error ? <p role="alert" className="error">{error}</p> : <p className="lead" role="status">{step}</p>}
+        <button className="line" onClick={close}>{error ? "Back to your books" : "Cancel"}</button>
+      </main>
+    );
+  }
+
+  const go = (n: number) => setAt(Math.min(pages.length - 1, Math.max(0, n)));
+  return (
+    <main className="import">
+      <div className="bar">
+        <button className="quiet" onClick={close}>Cancel</button>
+        <button className="main" onClick={start} disabled={saving || !words}>Start reading</button>
+      </div>
+      <h1>{pdf ? "Check the text" : "Paste a text"}</h1>
+      <p className="lead">
+        {pdf
+          ? "Compare the text with the page and fix what is wrong. You can also start straight away. The app adds the tashkil next."
+          : "Paste Arabic text here. The app adds the tashkil next."}{" "}
+        A line that starts with # opens a new chapter.
+      </p>
+      <div className="fields">
+        <label>Title<input dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+        {pages.length > 1 && (
+          <>
+            <Num label="First page" value={range[0]} max={pages.length} set={(n) => { setRange([n, Math.max(n, range[1])]); go(n - 1); }} />
+            <Num label="Last page" value={range[1]} max={pages.length} set={(n) => { setRange([Math.min(n, range[0]), n]); }} />
+          </>
+        )}
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+
+      {pages.length > 1 && (
+        <div className="turn">
+          <button className="line" disabled={at === 0} onClick={() => go(at - 1)}>Previous</button>
+          <span role="status">Page {at + 1} of {pages.length}</span>
+          <button className="line" disabled={at + 1 === pages.length} onClick={() => go(at + 1)}>Next</button>
+        </div>
+      )}
+      <div className={pdf ? "sides" : undefined}>
+        {pdf && <PageImage pdf={pdf} n={at + 1} />}
+        <div>
+          <textarea
+            lang="ar"
+            dir="rtl"
+            aria-label={pdf ? `Text of page ${at + 1}` : "Arabic text"}
+            placeholder={pdf ? "No Arabic text on this page" : undefined}
+            value={page.text}
+            onChange={(e) => setPages(pages.map((p, i) => (i === at ? { ...p, text: e.target.value } : p)))}
+          />
+          {page.unknown.length > 0 && (
+            <p className="look">
+              Not in the dictionary, so check them first. Names are often fine:{" "}
+              <bdi lang="ar" dir="rtl" className="ar">{page.unknown.filter((w) => page.text.includes(w)).join("، ")}</bdi>
+            </p>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** A number field that waits until you finish typing. */
+function Num({ label, value, max, set }: { label: string; value: number; max: number; set: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const finish = () => {
+    const n = Math.min(max, Math.max(1, Math.round(Number(text)) || value));
+    setText(String(n));
+    if (n !== value) set(n);
+  };
+  return (
+    <label className="num">
+      {label}
+      <input inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} onBlur={finish} onKeyDown={(e) => e.key === "Enter" && finish()} />
+    </label>
+  );
+}
+
+function PageImage({ pdf, n }: { pdf: Opened; n: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = canvas.current;
+    return c ? drawPage(pdf.doc, n, c, c.parentElement!.clientWidth) : undefined;
+  }, [pdf, n]);
+  // a new canvas for each page, because a stopped drawing can still hold the old one
+  return <div className="sheet"><canvas key={n} ref={canvas} role="img" aria-label={`Page ${n} of the PDF`} /></div>;
+}

@@ -8,3 +8,5 @@ dist
 /books
 __pycache__
 repomix*
+prepare/parity.json
+src/tools/pdf.worker.mjs

@@ -3,12 +3,16 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  worker: { format: "es" },
+  // the same headers as vercel.json: they let the tashkil model use several processor cores
+  preview: { headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" } },
   plugins: [
     react(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "icon-192.png"],
-      workbox: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"] },
+      // The PDF reader is stored with the app. The dictionary, the tashkil model and its engine are fetched when first needed.
+      workbox: { globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2}"], maximumFileSizeToCacheInBytes: 3_000_000 },
       manifest: {
         name: "MSA Muscle",
         short_name: "MSA Muscle",

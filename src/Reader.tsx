@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Book, Token } from "./book";
-import { loadPlace, savePlace, type Settings } from "./store";
+import type { Book, Entry, Part, Token } from "./book";
+import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
+import { loadPart, loadPlace, savePlace, type Settings } from "./store";
 import { WordCard } from "./WordCard";
 
 interface Props {
@@ -32,12 +33,65 @@ const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { 
   );
 });
 
+/** The text of a chapter. Books made on this device keep each chapter apart, and it may not be ready yet. */
+function useChapter(book: Book, chapter: number | undefined) {
+  const [part, setPart] = useState<Part & { of: number }>();
+  const [status, setStatus] = useState<Status>({ stage: "wait", share: 0 });
+  useEffect(() => {
+    if (!book.own || chapter === undefined) return;
+    let live = true;
+    const load = () =>
+      loadPart(book.id, chapter).then((p) => {
+        if (!live) return;
+        setPart({ ...(p ?? { raw: [] }), of: chapter });
+        if (p && !p.paras) prepareBook(book, chapter);
+      });
+    setStatus(statusOf(book.id, chapter));
+    const stop = watch((p, s) => {
+      if (p.book !== book.id || p.part !== chapter) return;
+      setStatus(s);
+      if (s.stage === "ready") void load();
+    });
+    void load();
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [book, chapter]);
+  if (chapter === undefined) return undefined;
+  if (!book.own) return { paras: book.chapters[chapter].paras, entries: book.entries };
+  if (part?.of !== chapter) return undefined;
+  return part.paras ? { paras: part.paras, entries: part.entries ?? [] } : { paras: [] as Token[][], entries: [] as Entry[], raw: part.raw, status };
+}
+
+function Waiting({ status, retry }: { status: Status; retry: () => void }) {
+  const share = "share" in status ? ` ${Math.round(status.share * 100)}%` : "";
+  return (
+    <div className="waiting" lang="en" dir="ltr" role="status">
+      {status.stage === "failed" ? (
+        <>
+          {status.why === "download"
+            ? "The tashkil tools couldn't be downloaded. Connect to the internet and try again. The app needs this download only once."
+            : "The tashkil couldn't be added to this chapter on this device."}
+          <button className="line" onClick={retry}>Try again</button>
+        </>
+      ) : status.stage === "download" ? (
+        `Downloading the tashkil tools, only this once…${share}`
+      ) : (
+        `Adding the tashkil and word details…${share} You can read the plain text meanwhile.`
+      )}
+    </div>
+  );
+}
+
 export function Reader({ book, settings, change, close }: Props) {
   const [chapter, setChapter] = useState<number>();
   const [picked, setPicked] = useState<[para: number, word: number]>();
   const [menu, setMenu] = useState(false);
   const page = useRef<HTMLElement>(null);
   const target = useRef(0);
+  const text = useChapter(book, chapter);
+  const shown = text ? (text.raw ? "raw" : "full") : undefined;
 
   useEffect(() => {
     loadPlace(book.id)
@@ -51,17 +105,17 @@ export function Reader({ book, settings, change, close }: Props) {
 
   // Return to the saved paragraph once the Arabic font has set the line heights.
   useLayoutEffect(() => {
-    if (chapter === undefined) return;
+    if (!shown) return;
     const go = () => {
       if (target.current === 0) window.scrollTo(0, 0);
       else page.current?.querySelector(`[data-para="${target.current}"]`)?.scrollIntoView({ block: "start" });
     };
     go();
     document.fonts.ready.then(go);
-  }, [chapter]);
+  }, [chapter, shown]);
 
   useEffect(() => {
-    if (chapter === undefined) return;
+    if (chapter === undefined || !shown) return;
     let timer = 0;
     const note = () => {
       clearTimeout(timer);
@@ -69,6 +123,7 @@ export function Reader({ book, settings, change, close }: Props) {
         const paras = [...(page.current?.querySelectorAll<HTMLElement>("[data-para]") ?? [])];
         const first = paras.findIndex((p) => p.getBoundingClientRect().bottom > 90);
         const para = window.scrollY < 40 ? 0 : Math.max(first, 0);
+        target.current = para;
         savePlace(book.id, { chapter, para }).catch(() => {});
       }, 250);
     };
@@ -78,7 +133,7 @@ export function Reader({ book, settings, change, close }: Props) {
       clearTimeout(timer);
       window.removeEventListener("scroll", note);
     };
-  }, [book, chapter]);
+  }, [book, chapter, shown]);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -90,8 +145,8 @@ export function Reader({ book, settings, change, close }: Props) {
     return () => window.removeEventListener("keydown", esc);
   }, []);
 
-  if (chapter === undefined) return null;
-  const ch = book.chapters[chapter];
+  if (chapter === undefined || !text) return null;
+  const ch = { title: book.chapters[chapter].title, paras: text.paras };
 
   function turn(to: number) {
     target.current = 0;
@@ -185,6 +240,8 @@ export function Reader({ book, settings, change, close }: Props) {
         onKeyDown={keys}
       >
         <h1>{ch.title}</h1>
+        {text.status && <Waiting status={text.status} retry={() => prepareBook(book, chapter)} />}
+        {text.raw?.map((p, i) => <p key={`raw-${i}`} data-para={i}>{p}</p>)}
         {ch.paras.map((p, i) => (
           <Paragraph key={`${chapter}-${i}`} tokens={p} index={i} tashkil={settings.tashkil} picked={picked?.[0] === i ? picked[1] : -1} />
         ))}
@@ -195,7 +252,7 @@ export function Reader({ book, settings, change, close }: Props) {
       </article>
 
       {token && (
-        <WordCard token={token} entry={book.entries[token[3]]} close={() => setPicked(undefined)} />
+        <WordCard token={token} entry={text.entries[token[3]]} close={() => setPicked(undefined)} />
       )}
     </div>
   );

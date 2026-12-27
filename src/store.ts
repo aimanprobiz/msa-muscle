@@ -1,4 +1,4 @@
-import type { Book } from "./book";
+import type { Book, Part } from "./book";
 
 /** Everything lives on the device first. Sync will copy from here later. */
 
@@ -45,7 +45,13 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 
 export const listBooks = () => run<Book[]>("books", "readonly", (s) => s.getAll());
 export const saveBook = (b: Book) => run("books", "readwrite", (s) => s.put(b));
-export const removeBook = (id: string) => run("books", "readwrite", (s) => s.delete(id));
+
+/** Removes the book with its parts and your place in it. */
+export async function removeBook(id: string) {
+  await run("kv", "readwrite", (s) => s.delete(IDBKeyRange.bound(`part:${id}:`, `part:${id}:\uffff`)));
+  await run("kv", "readwrite", (s) => s.delete(`place:${id}`));
+  await run("books", "readwrite", (s) => s.delete(id));
+}
 
 const get = <T>(key: string) => run<T | undefined>("kv", "readonly", (s) => s.get(key));
 const put = (key: string, value: unknown) => run("kv", "readwrite", (s) => s.put(value, key));
@@ -54,3 +60,5 @@ export const loadSettings = async (): Promise<Settings> => ({ ...defaults, ...(a
 export const saveSettings = (s: Settings) => put("settings", s);
 export const loadPlace = (book: string) => get<Place>(`place:${book}`);
 export const savePlace = (book: string, p: Place) => put(`place:${book}`, p);
+export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
+export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);

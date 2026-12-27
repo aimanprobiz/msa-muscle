@@ -20,9 +20,9 @@ async function visit(name, options) {
   await page.goto("http://localhost:4181/");
   await page.getByText("Add a book file").waitFor();
   await shot("shelf");
-  await page.setInputFiles("input[type=file]", { name: "x.json", mimeType: "application/json", buffer: Buffer.from("no") });
+  await page.setInputFiles("input[accept*=json]", { name: "x.json", mimeType: "application/json", buffer: Buffer.from("no") });
   check(`${name}: a wrong file is refused`, await page.getByRole("alert").innerText().then((t) => t.includes("prepared book")));
-  await page.setInputFiles("input[type=file]", book);
+  await page.setInputFiles("input[accept*=json]", book);
   await page.locator("article h1").waitFor();
   await page.evaluate(() => document.fonts.ready);
   await shot("reader");

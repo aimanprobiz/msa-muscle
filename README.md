@@ -3,6 +3,8 @@
 Read Arabic books with every word explained. Works offline once a book is loaded.
 
 - `src/` the app: React and TypeScript. Books, settings and your place are kept in the browser's own storage.
+- `src/prep/` prepares a PDF or pasted text on the device: reads the PDF, repairs its text, adds tashkil and word details.
+- `src/tools/` holds the dictionary and the tashkil model, fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
 - `e2e/read.mjs` opens the built app in Chrome at phone and computer sizes, online and offline.
 
@@ -13,6 +15,7 @@ npm install
 npm run dev
 npm test
 npm run build && node e2e/read.mjs path/to/book.json
+node e2e/import.mjs path/to/text.pdf path/to/scan.pdf
 ```
 
 ## Prepare a book
@@ -25,8 +28,10 @@ python prepare/prepare.py book.txt book.json --db camel_morph_msa_v1.0.db --fixe
 
 `camel_morph_msa_v1.0.db` comes from https://github.com/CAMeL-Lab/camel_morph
 (`official_releases/lrec-coling2024_release/databases/camel-morph-msa/`).
+`python prepare/compact.py camel_morph_msa_v1.0.db fixes.json src/tools/words.bin` makes the app's own dictionary from the same file.
+`prepare/parity.py` checks that the app and `prepare.py` explain words alike.
 Prepared books are not part of the app or this repository: load them with "Add a book file".
 
 ## Credits
 
-Tashkil: CATT (Apache 2.0). Word data: Camel Morph MSA, CAMeL Lab (CC BY 4.0). Font: Scheherazade New (OFL).
+Tashkil: CATT (Apache 2.0), made smaller for the browser. PDF reading: pdf.js (Apache 2.0). Model engine: ONNX Runtime Web (MIT). Word data: Camel Morph MSA, CAMeL Lab (CC BY 4.0). Font: Scheherazade New (OFL).

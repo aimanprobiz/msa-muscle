@@ -53,8 +53,17 @@ export interface Book {
   author?: string;
   source?: string;
   credits?: string;
+  /** made on this device from a PDF or pasted text: the chapters are kept as parts, and prepared one by one */
+  own?: boolean;
   entries: Entry[];
   chapters: Chapter[];
+}
+
+/** One chapter of a book made on this device. It has only `raw` until its tashkil and word details are ready. */
+export interface Part {
+  raw: string[];
+  paras?: Token[][];
+  entries?: Entry[];
 }
 
 export function parseBook(text: string): Book {
