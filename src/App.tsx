@@ -1,28 +1,60 @@
 import { useCallback, useEffect, useState } from "react";
-import { parseBook, type Book } from "./book";
+import type { Book } from "./book";
 import { Import } from "./Import";
-import { forgetBook, prepareBook } from "./prep/desk";
+import { prepareBook } from "./prep/desk";
 import { Reader } from "./Reader";
-import { defaults, listBooks, loadSettings, removeBook, saveBook, saveSettings, type Settings } from "./store";
+import { Review } from "./Review";
+import { dueWords, loadWords, today, useWords } from "./saved";
+import { Shelf } from "./Shelf";
+import { defaults, listBooks, loadSettings, saveSettings, type Settings } from "./store";
+import { Words } from "./Words";
+
+const TABS = [["", "Books"], ["review", "Review"], ["words", "Words"]] as const;
+
+/** The screen is in the address, so the back button of the phone or browser works. */
+function useRoute(): [screen: string, id: string] {
+  const read = () => decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const go = () => setRoute(read());
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, []);
+  const cut = route.indexOf("/");
+  return cut < 0 ? [route, ""] : [route.slice(0, cut), route.slice(cut + 1)];
+}
+const go = (to: string) => { location.hash = `#/${to}`; };
+const swap = (to: string) => location.replace(`#/${to}`);
+
+function useToday(): number {
+  const [day, setDay] = useState(today);
+  useEffect(() => {
+    const look = () => setDay(today());
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
+  return day;
+}
 
 export function App() {
   const [books, setBooks] = useState<Book[]>();
-  const [openId, setOpenId] = useState<string>();
   const [settings, setSettings] = useState<Settings>(defaults);
-  const [error, setError] = useState<string>();
+  const [blocked, setBlocked] = useState(false);
   const [adding, setAdding] = useState<{ file?: File }>();
+  const [screen, id] = useRoute();
+  const day = useToday();
+  const due = dueWords(useWords(), day).length;
 
   useEffect(() => {
-    Promise.all([listBooks(), loadSettings()])
+    Promise.all([listBooks(), loadSettings(), loadWords()])
       .then(([b, s]) => {
         setSettings(s);
         setBooks(b);
-        if (b.length === 1) setOpenId(b[0].id);
         b.forEach((x) => prepareBook(x)); // go on with chapters that were not ready last time
       })
       .catch(() => {
         setBooks([]);
-        setError("This browser won't let the app save on your device, so books can't be kept. Private windows often do this.");
+        setBlocked(true);
       });
   }, []);
 
@@ -40,82 +72,50 @@ export function App() {
     });
   }, []);
 
-  async function add(file: File | undefined) {
-    if (!file) return;
-    setError(undefined);
-    try {
-      const book = parseBook(await file.text());
-      await saveBook(book);
-      navigator.storage?.persist?.().catch(() => {});
-      setBooks(await listBooks());
-      setOpenId(book.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "The book couldn't be saved on this device.");
-    }
-  }
+  const refresh = useCallback(async () => setBooks(await listBooks()), []);
 
-  function pickPdf(file: File | undefined) {
-    setError(undefined);
-    if (file) setAdding({ file });
-  }
+  const book = screen === "read" ? books?.find((b) => b.id === id) : undefined;
+  const lost = !!books && ((screen === "read" && !book) || (screen === "add" && !adding));
+  useEffect(() => {
+    if (lost) swap("");
+  }, [lost]);
+  useEffect(() => {
+    if (screen !== "read") window.scrollTo(0, 0);
+  }, [screen]);
 
-  if (!books) return null;
-  const book = books.find((b) => b.id === openId);
-  if (book) return <Reader key={book.id} book={book} settings={settings} change={change} close={() => setOpenId(undefined)} />;
-
-  if (adding) {
+  if (!books || lost) return null;
+  if (book) return <Reader key={book.id} book={book} settings={settings} change={change} close={() => go("")} />;
+  if (screen === "add" && adding) {
     return (
       <Import
         file={adding.file}
-        close={() => setAdding(undefined)}
+        close={() => swap("")}
         done={async (b) => {
-          setBooks(await listBooks());
-          setAdding(undefined);
-          setOpenId(b.id);
+          await refresh();
+          swap(`read/${b.id}`);
         }}
       />
     );
   }
 
   return (
-    <main className="shelf">
-      <h1>Your books</h1>
-      {books.length === 0 && (
-        <p className="lead">Add a PDF with Arabic text. The app adds the tashkil and explains every word. The book stays on this device and opens without internet.</p>
-      )}
-      <ul>
-        {books.map((b) => (
-          <li key={b.id}>
-            <button className="open" onClick={() => setOpenId(b.id)}>
-              <span lang="ar" dir="rtl" className="ar">{b.title}</span>
-              <span>{b.titleEn}</span>
-            </button>
-            <button
-              className="quiet"
-              onClick={async () => {
-                if (b.own && !confirm(`Remove "${b.title}" from this device? Your corrections to its text go too.`)) return;
-                forgetBook(b.id);
-                await removeBook(b.id);
-                setBooks(await listBooks());
-              }}
-            >
-              Remove<span className="sr"> {b.titleEn ?? b.title}</span>
-            </button>
-          </li>
+    <div className="home">
+      <nav className="tabs" aria-label="Main">
+        {TABS.map(([to, name]) => (
+          <a key={to} href={`#/${to}`} aria-current={screen === to ? "page" : undefined}>
+            {name}
+            {to === "review" && due > 0 && <b><span className="sr">, </span>{due}<span className="sr"> ready</span></b>}
+          </a>
         ))}
-      </ul>
-      <div className="adds">
-        <label className="add">
-          Add a PDF
-          <input type="file" accept=".pdf,application/pdf" onChange={(e) => { pickPdf(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
-        <button className="line" onClick={() => { setError(undefined); setAdding({}); }}>Paste a text</button>
-        <label className="add line">
-          Add a book file
-          <input type="file" accept=".json,application/json" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
-      </div>
-      {error && <p role="alert" className="error">{error}</p>}
-    </main>
+      </nav>
+      {blocked && <p role="alert" className="error blocked">This browser won't let the app save on your device, so books and words can't be kept. Private windows often do this.</p>}
+      {screen === "review" ? (
+        <Review day={day} settings={settings} change={change} />
+      ) : screen === "words" ? (
+        <Words day={day} />
+      ) : (
+        <Shelf books={books} settings={settings} change={change} refresh={refresh} open={(b) => go(`read/${b}`)} bring={(file) => { setAdding({ file }); go("add"); }} />
+      )}
+    </div>
   );
 }

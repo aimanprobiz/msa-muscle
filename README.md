@@ -6,6 +6,8 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 - `src/prep/` prepares a PDF or pasted text on the device: reads the PDF, repairs its text, adds tashkil and word details.
 - `src/tools/` holds the dictionary and the tashkil model, fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
+- `src/saved.ts` holds the words you save and decides when each one comes back.
+- `public/samples/` holds three short readings from older works. Their texts, corrected by hand, are in `prepare/samples/`.
 - `e2e/read.mjs` opens the built app in Chrome at phone and computer sizes, online and offline.
 
 ## Run
@@ -15,6 +17,7 @@ npm install
 npm run dev
 npm test
 npm run build && node e2e/read.mjs path/to/book.json
+node e2e/review.mjs
 node e2e/import.mjs path/to/text.pdf path/to/scan.pdf
 ```
 
@@ -30,7 +33,8 @@ python prepare/prepare.py book.txt book.json --db camel_morph_msa_v1.0.db --fixe
 (`official_releases/lrec-coling2024_release/databases/camel-morph-msa/`).
 `python prepare/compact.py camel_morph_msa_v1.0.db fixes.json src/tools/words.bin` makes the app's own dictionary from the same file.
 `prepare/parity.py` checks that the app and `prepare.py` explain words alike.
-Prepared books are not part of the app or this repository: load them with "Add a book file".
+The samples also use `prepare/samples.fixes.py fixes.json all.json`; build `words.bin` from `all.json` too.
+Other prepared books are not part of the app or this repository: load them with "Add a book file".
 
 ## Credits
 

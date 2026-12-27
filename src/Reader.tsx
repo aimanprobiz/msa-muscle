@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Book, Entry, Part, Token } from "./book";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { loadPart, loadPlace, savePlace, type Settings } from "./store";
+import { Colours } from "./Colours";
 import { WordCard } from "./WordCard";
 
 interface Props {
@@ -215,15 +216,10 @@ export function Reader({ book, settings, change, close }: Props) {
             <button aria-label="Smaller text" disabled={settings.size <= 22} onClick={() => change({ size: settings.size - 2 })}>−</button>
             <button aria-label="Larger text" disabled={settings.size >= 46} onClick={() => change({ size: settings.size + 2 })}>+</button>
           </div>
-          <label className="row">
-            Colours
-            <select value={settings.theme} onChange={(e) => change({ theme: e.target.value as Settings["theme"] })}>
-              <option value="auto">Same as device</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          {book.credits && <p className="credits">{book.credits}</p>}
+          <Colours settings={settings} change={change} />
+          {(book.source || book.credits) && (
+            <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
+          )}
         </nav>
       )}
 
@@ -251,8 +247,8 @@ export function Reader({ book, settings, change, close }: Props) {
         </footer>
       </article>
 
-      {token && (
-        <WordCard token={token} entry={text.entries[token[3]]} close={() => setPicked(undefined)} />
+      {picked && token && (
+        <WordCard key={picked.join()} tokens={ch.paras[picked[0]]} at={picked[1]} entry={text.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} />
       )}
     </div>
   );

@@ -84,7 +84,7 @@ def main():
         combos=[list(c) for c in combos.rows], patterns=patterns.rows, ab=compat(db.prefix_stem_compat),
         bc=compat(db.stem_suffix_compat), ac=compat(db.prefix_suffix_compat), bases=sorted(bases),
         glosses={**P.COMMON, **tidy_keys(fixes["glosses"])}, lemmas=tidy_keys(fixes["lemmas"]),
-        words={k: v for k, v in tidy_keys(fixes["entries"]).items() if v.get("kind") != "name"},
+        words={k: v for k, v in tidy_keys(fixes["entries"]).items() if v.get("kind") != "name" and k not in {P.tidy(w) for w in fixes.get("only_here", [])}},
     )
     parts = [json.dumps(head, ensure_ascii=False, separators=(",", ":")), "\n".join(glosses.rows), "\n".join(lines),
              "\n".join(verbs), "\n".join(by_lemma), "\n".join(told)]

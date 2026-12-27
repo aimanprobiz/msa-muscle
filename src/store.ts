@@ -1,4 +1,5 @@
 import type { Book, Part } from "./book";
+import type { Saved } from "./saved";
 
 /** Everything lives on the device first. Sync will copy from here later. */
 
@@ -11,9 +12,11 @@ export interface Settings {
   tashkil: boolean;
   size: number;
   theme: "auto" | "light" | "dark";
+  /** what a review card shows first */
+  front: "word" | "sentence";
 }
 
-export const defaults: Settings = { tashkil: true, size: 30, theme: "auto" };
+export const defaults: Settings = { tashkil: true, size: 30, theme: "auto", front: "word" };
 
 let opening: Promise<IDBDatabase> | undefined;
 
@@ -62,3 +65,5 @@ export const loadPlace = (book: string) => get<Place>(`place:${book}`);
 export const savePlace = (book: string, p: Place) => put(`place:${book}`, p);
 export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
 export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);
+export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));
+export const saveWord = (w: Saved) => put(`word:${w.id}`, w);

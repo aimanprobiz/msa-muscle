@@ -9,7 +9,9 @@ import prepare as P
 from chain import Chains
 
 db, fixes, book, count = sys.argv[1:5]
-fixes = {k: {P.tidy(w): v for w, v in d.items()} for k, d in json.load(open(fixes, encoding="utf-8")).items()}
+data = json.load(open(fixes, encoding="utf-8"))
+only_here = {P.tidy(w) for w in data.pop("only_here", [])}  # the app's dictionary leaves these out
+fixes = {k: {P.tidy(w): v for w, v in d.items()} for k, d in data.items()}
 words = P.Words(db)
 chains = Chains(db, P)
 known = {t[2] for c in json.load(open(book, encoding="utf-8"))["chapters"] for p in c["paras"] for t in p}
@@ -24,7 +26,7 @@ for s in surfaces:
 glosses, lemmas, by_word = {**P.COMMON, **fixes["glosses"]}, fixes["lemmas"], fixes["entries"]
 out = {}
 for w in sorted(known):
-    if by_word.get(w, {}).get("kind") == "name":
+    if by_word.get(w, {}).get("kind") == "name" or w in only_here:
         continue
     e, a, doubt = words.entry(w)
     if e and e.get("lemma") in glosses:

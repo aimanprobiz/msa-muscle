@@ -39,7 +39,8 @@ export function toLines(pieces: Piece[]): Line[] {
   const rows: { y: number; size: number; items: Piece[] }[] = [];
   const clean = pieces
     // A shape with no text of its own, often the joining line that stretches a word, still fills its place.
-    .map((p) => ({ ...p, str: normalise(p.str) }))
+    // Mirrored text has a negative width and starts at its right edge.
+    .map((p) => ({ ...p, str: normalise(p.str), x: Math.min(p.x, p.x + p.width), width: Math.abs(p.width) }))
     .filter((p) => p.size > 0 && !(p.str === " " && p.width <= 0))
     .sort((a, b) => b.y - a.y);
   // small raised pieces join the line they sit on
@@ -112,14 +113,18 @@ export interface Shape {
   right: number;
   size: number;
   gap: number;
+  /** the letter sizes can be trusted. In the hidden text of a scan they jump from line to line. */
+  steady: boolean;
 }
 
 /** The usual text block of the book. */
 export function shapeOf(pages: Line[][]): Shape {
   const lines = pages.flat().filter((l) => l.text.length > 12);
-  if (!lines.length) return { left: 0, right: 1, size: 1, gap: 1 };
+  if (!lines.length) return { left: 0, right: 1, size: 1, gap: 1, steady: true };
   const gaps = pages.flatMap((p) => p.slice(1).map((l, i) => p[i].y - l.y)).filter((g) => g > 0);
-  return { left: at(lines.map((l) => l.left), 0.1), right: at(lines.map((l) => l.right), 0.9), size: median(lines.map((l) => l.size)), gap: median(gaps) };
+  const size = median(lines.map((l) => l.size));
+  const steady = lines.filter((l) => l.size > 1.08 * size).length <= 0.2 * lines.length;
+  return { left: at(lines.map((l) => l.left), 0.1), right: at(lines.map((l) => l.right), 0.9), size, gap: median(gaps), steady };
 }
 
 /** Lines to paragraphs. A line starting with "# " is a heading and opens a chapter. */
@@ -130,11 +135,11 @@ export function toParagraphs(lines: Line[], s: Shape): string[] {
   let heading = false;
   for (const l of lines) {
     const count = l.text.split(" ").length;
-    const big = (l.size > 1.17 * s.size && count <= 12) || (l.size > 1.08 * s.size && count <= 8 && !/[.،؛:]$/.test(l.text));
+    const big = s.steady && ((l.size > 1.17 * s.size && count <= 12) || (l.size > 1.08 * s.size && count <= 8 && !/[.،؛:]$/.test(l.text)));
     const short = prev && prev.left > s.left + 0.1 * width;
     const indented = l.right < s.right - 0.02 * width && prev && prev.right > l.right + 0.02 * width;
     const apart = prev && prev.y - l.y > 1.45 * s.gap;
-    const smaller = prev && Math.abs(prev.size - l.size) > 0.12 * s.size;
+    const smaller = s.steady && prev && Math.abs(prev.size - l.size) > 0.12 * s.size;
     if (big) {
       if (heading && prev && prev.y - l.y < 2.2 * l.size) out[out.length - 1] += ` ${l.text}`;
       else out.push(`# ${l.text}`);

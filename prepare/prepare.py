@@ -151,7 +151,8 @@ def add_tashkil(paras, fixed):
                 if key in fixed:
                     t["w"], t["unsure"], t["ending"] = fixed[key], False, False
                     break
-            if after.startswith("ا") and t["w"].endswith("\u0652"):  # helping vowel before ال
+            pause = n + 1 < len(p) and p[n + 1].get("pre", "").strip()
+            if after.startswith("ا") and not pause and t["w"].endswith("\u0652"):  # helping vowel before ال
                 t["w"] = t["w"][:-1] + ("\u064f" if t["w"].endswith("هُمْ") or t["w"].endswith("هِمْ") else "\u0650")
             if len(bare(t["src"])) == 1:
                 t["w"] = t["src"]

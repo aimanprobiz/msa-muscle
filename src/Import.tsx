@@ -5,6 +5,10 @@ import { joinPages, toParts } from "./prep/layout";
 import { drawPage, openPdf, PdfError, type Opened } from "./prep/pdf";
 import { saveBook, savePart } from "./store";
 
+/** Above this share of words that the dictionary doesn't know, the PDF's own text is damaged. Good books stay near 2%. */
+const POOR = 0.08;
+const isPoor = (p: Page) => p.words >= 20 && p.unknown.length > POOR * p.words;
+
 const CREDITS = "Tashkil by CATT (Apache 2.0). Word data from Camel Morph MSA, CAMeL Lab (CC BY 4.0). Both were added automatically on this device and can be wrong.";
 
 interface Page {
@@ -70,6 +74,7 @@ export function Import({ file, close, done }: Props) {
   }, [file]);
 
   const chosen = useMemo(() => pages.slice(range[0] - 1, Math.max(range[0], range[1])), [pages, range]);
+  const poor = useMemo(() => chosen.filter(isPoor).length, [chosen]);
   const words = useMemo(() => chosen.reduce((n, p) => n + (p.text.match(/[\u0621-\u064a]+/g)?.length ?? 0), 0), [chosen]);
 
   async function start() {
@@ -95,7 +100,7 @@ export function Import({ file, close, done }: Props) {
   const page = pages[at];
   if (step || (file && !pdf)) {
     return (
-      <main className="shelf">
+      <main className="screen">
         <h1>{file?.name}</h1>
         {error ? <p role="alert" className="error">{error}</p> : <p className="lead" role="status">{step}</p>}
         <button className="line" onClick={close}>{error ? "Back to your books" : "Cancel"}</button>
@@ -126,12 +131,17 @@ export function Import({ file, close, done }: Props) {
           </>
         )}
       </div>
+      {poor > 0 && (
+        <p className="poor">
+          {poor === 1 ? "One page has" : `${poor} of ${chosen.length} pages have`} many words that look wrong. The text inside this PDF is damaged there, as happens with scanned books, so check those pages or choose others.
+        </p>
+      )}
       {error && <p role="alert" className="error">{error}</p>}
 
       {pages.length > 1 && (
         <div className="turn">
           <button className="line" disabled={at === 0} onClick={() => go(at - 1)}>Previous</button>
-          <span role="status">Page {at + 1} of {pages.length}</span>
+          <span role="status">Page {at + 1} of {pages.length}{isPoor(page) && ", many words look wrong"}</span>
           <button className="line" disabled={at + 1 === pages.length} onClick={() => go(at + 1)}>Next</button>
         </div>
       )}

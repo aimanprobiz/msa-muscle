@@ -80,11 +80,12 @@ async function visit(name, options) {
   await page.locator("[data-word]").first().waitFor({ timeout: 60000 });
   check(`${name}: pasted text works offline`, true, await page.locator('[data-para="0"]').innerText());
   await page.getByRole("button", { name: "Books" }).click();
-  check(`${name}: two books on the shelf`, (await page.locator(".shelf li").count()) === 2);
+  await page.locator(".screen > .list > li").nth(1).waitFor();
+  check(`${name}: two books on the shelf`, (await page.locator(".screen > .list > li").count()) === 2);
   await shot("books");
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: /^Remove/ }).first().click();
-  await page.waitForFunction(() => document.querySelectorAll(".shelf li").length === 1);
+  await page.waitForFunction(() => document.querySelectorAll(".screen > .list > li").length === 1);
   const own = await page.evaluate(() => new Promise((ok) => {
     const open = indexedDB.open("msa-muscle-2");
     open.onsuccess = () => (open.result.transaction("kv").objectStore("kv").getAllKeys().onsuccess = (e) => ok(e.target.result.filter((k) => k.startsWith("part:")).map((k) => k.split(":")[1])));
