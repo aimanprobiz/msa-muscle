@@ -1,4 +1,5 @@
-import type { Book, Part } from "./book";
+import { splitBook, type Book, type Part } from "./book";
+import type { Counted } from "./pages";
 import type { Saved } from "./saved";
 
 /** Everything lives on the device first. Sync will copy from here later. */
@@ -6,6 +7,11 @@ import type { Saved } from "./saved";
 export interface Place {
   chapter: number;
   para: number;
+  /** the first word on the page */
+  word?: number;
+  /** what the page was called, for the shelf */
+  page?: number;
+  of?: number;
 }
 
 export interface Settings {
@@ -47,13 +53,32 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 }
 
 export const listBooks = () => run<Book[]>("books", "readonly", (s) => s.getAll());
-export const saveBook = (b: Book) => run("books", "readwrite", (s) => s.put(b));
+/** Keeps a book. The chapters of a prepared book go in parts, before the book that points to them. */
+export async function saveBook(b: Book) {
+  if (!b.own && !b.split) {
+    const { book, parts } = splitBook(b);
+    await dropParts(b.id);
+    await run("kv", "readwrite", (s) => parts.map((p, i) => s.put(p, `part:${b.id}:${i}`))[0]);
+    b = book;
+  }
+  await run("books", "readwrite", (s) => s.put(b));
+}
+
+const dropParts = async (id: string) => {
+  await run("kv", "readwrite", (s) => s.delete(IDBKeyRange.bound(`part:${id}:`, `part:${id}:\uffff`)));
+  await run("kv", "readwrite", (s) => s.delete(`pages:${id}`));
+};
 
 /** Removes the book with its parts and your place in it. */
 export async function removeBook(id: string) {
-  await run("kv", "readwrite", (s) => s.delete(IDBKeyRange.bound(`part:${id}:`, `part:${id}:\uffff`)));
+  await dropParts(id);
   await run("kv", "readwrite", (s) => s.delete(`place:${id}`));
   await run("books", "readwrite", (s) => s.delete(id));
+}
+
+/** The short samples that came with earlier versions. Words saved from them stay. */
+export async function clearOld() {
+  for (const id of ["al-fusul-a-short-seerah", "riyad-as-salihin-hadith", "bidayat-al-hidayah-on-worship"]) await removeBook(id);
 }
 
 const get = <T>(key: string) => run<T | undefined>("kv", "readonly", (s) => s.get(key));
@@ -67,3 +92,5 @@ export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i
 export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);
 export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));
 export const saveWord = (w: Saved) => put(`word:${w.id}`, w);
+export const loadCount = (book: string) => get<Counted>(`pages:${book}`);
+export const saveCount = (book: string, c: Counted) => put(`pages:${book}`, c);

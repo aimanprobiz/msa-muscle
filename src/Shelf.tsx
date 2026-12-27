@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { parseBook, type Book } from "./book";
 import { Colours } from "./Colours";
+import { Star } from "./Reader";
 import { forgetBook } from "./prep/desk";
-import { loadSample, SAMPLES } from "./samples";
 import { loadPlace, removeBook, saveBook, type Place, type Settings } from "./store";
 
 interface Props {
@@ -18,14 +18,16 @@ interface Props {
 
 export function Shelf({ books, settings, change, refresh, open, bring }: Props) {
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const [places, setPlaces] = useState<Record<string, Place | undefined>>({});
 
   useEffect(() => {
     Promise.all(books.map(async (b) => [b.id, await loadPlace(b.id)] as const)).then((p) => setPlaces(Object.fromEntries(p))).catch(() => {});
   }, [books]);
 
-  async function add(load: Promise<Book>, sorry: string) {
+  async function add(load: Promise<Book>) {
     setError(undefined);
+    setBusy(true);
     try {
       const book = await load;
       await saveBook(book).catch(() => Promise.reject(new Error("The book couldn't be saved on this device. It may be out of space.")));
@@ -33,7 +35,8 @@ export function Shelf({ books, settings, change, refresh, open, bring }: Props) 
       await refresh();
       open(book.id);
     } catch (e) {
-      setError(sorry || (e instanceof Error ? e.message : ""));
+      setError(e instanceof Error ? e.message : "The book couldn't be added.");
+      setBusy(false);
     }
   }
 
@@ -44,18 +47,17 @@ export function Shelf({ books, settings, change, refresh, open, bring }: Props) 
     await refresh();
   }
 
-  const samples = SAMPLES.filter((s) => !books.some((b) => b.id === s.id));
   return (
     <main className="screen">
       <h1>Your books</h1>
-      {books.length === 0 && <p className="lead">Start with a sample below, or add a PDF with Arabic text. The app adds the tashkil and explains every word.</p>}
+      {books.length === 0 && <p className="lead">Add your book file once, and the book stays on this device, also without internet. You can also add a PDF with Arabic text or paste a text: the app adds the tashkil and explains every word.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {books.length > 0 && (
-        <ul className="list">
+        <ul className="covers">
           {books.map((b) => (
             <li key={b.id}>
               <button className="open" onClick={() => open(b.id)}>
-                <span lang="ar" dir="auto" className="ar">{b.title}</span>
+                <Cover id={b.id} title={b.title} author={b.author} />
                 <span className="soft">{where(b, places[b.id])}</span>
               </button>
               <button className="quiet" onClick={() => remove(b)}>Remove<span className="sr"> {b.titleEn ?? b.title}</span></button>
@@ -65,39 +67,39 @@ export function Shelf({ books, settings, change, refresh, open, bring }: Props) 
       )}
       <div className="adds">
         <label className="add">
+          {busy ? "Opening the book…" : "Add a book file"}
+          <input type="file" disabled={busy} accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f.text().then(parseBook)); }} />
+        </label>
+        <label className="add line">
           Add a PDF
           <input type="file" accept=".pdf,application/pdf" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) bring(f); }} />
         </label>
         <button className="line" onClick={() => bring()}>Paste a text</button>
-        <label className="add line">
-          Add a book file
-          <input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f.text().then(parseBook), ""); }} />
-        </label>
       </div>
 
-      {samples.length > 0 && (
-        <section>
-          <h2>Sample readings</h2>
-          <ul className="list">
-            {samples.map((s) => (
-              <li key={s.id}>
-                <button className="open" onClick={() => void add(loadSample(s.file), "The sample couldn't be opened. Connect to the internet and try again.")}>
-                  <span lang="ar" dir="rtl" className="ar">{s.title}</span>
-                  <span className="soft">{s.about}. {s.words} words</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <Colours settings={settings} change={change} />
     </main>
   );
 }
 
+const CLOTH = ["#2c5247", "#5b2a30", "#2b3f5c", "#5a4327"];
+
+/** Cloth binding with a gold frame. A book always gets the same colour. */
+function Cover({ id, title, author }: { id: string; title: string; author?: string }) {
+  const cloth = CLOTH[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % CLOTH.length];
+  return (
+    <span className="cover" style={{ "--cloth": cloth, display: "block" } as React.CSSProperties} lang="ar" dir="auto">
+      <span>
+        <span className="ar">{title}</span>
+        <Star />
+        {author && <span className="ar by">{author}</span>}
+      </span>
+    </span>
+  );
+}
+
 function where(b: Book, p?: Place): string {
-  const of = b.chapters.length;
-  const name = b.titleEn ? `${b.titleEn}. ` : "";
-  if (!p || (p.chapter === 0 && p.para === 0)) return `${name}${of === 1 ? "1 chapter" : `${of} chapters`}`;
-  return `${name}You are in chapter ${Math.min(p.chapter + 1, of)} of ${of}`;
+  if (p?.page && p.of) return `Page ${p.page} of ${p.of}`;
+  if (p && p.chapter > 0) return `Chapter ${p.chapter + 1} of ${b.chapters.length}`;
+  return b.titleEn ?? "Not started yet";
 }

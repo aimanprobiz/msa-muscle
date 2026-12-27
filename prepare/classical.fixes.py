@@ -1,4 +1,4 @@
-"""Corrections found while checking the sample readings. Usage: python samples.fixes.py raheeq-fixes.json fixes.json
+"""Corrections found while checking three older works. Usage: python classical.fixes.py raheeq-fixes.json fixes.json
 
 They are added to the corrections for Ar-Raheeq, because most of them hold in any classical text.
 """

@@ -41,7 +41,13 @@ export type Token = [pre: string, plain: string, vowelled: string, entry: number
 
 export interface Chapter {
   title: string;
+  /** the part of the book it belongs to */
+  part?: string;
+  /** a smaller heading inside the chapter before it */
+  sub?: boolean;
   paras: Token[][];
+  /** how long it is, when its text is kept apart */
+  words?: number;
 }
 
 export interface Book {
@@ -55,6 +61,8 @@ export interface Book {
   credits?: string;
   /** made on this device from a PDF or pasted text: the chapters are kept as parts, and prepared one by one */
   own?: boolean;
+  /** a prepared book whose chapters are kept as parts, so that a whole book opens quickly */
+  split?: boolean;
   entries: Entry[];
   chapters: Chapter[];
 }
@@ -64,6 +72,31 @@ export interface Part {
   raw: string[];
   paras?: Token[][];
   entries?: Entry[];
+}
+
+/** Take the chapters out of a prepared book, each with only the word details that it needs. */
+export function splitBook(b: Book): { book: Book; parts: Part[] } {
+  const parts = b.chapters.map((c): Part => {
+    const entries: Entry[] = [];
+    const moved = new Map<number, number>();
+    const paras = c.paras.map((p) => p.map((t): Token => {
+      const e = b.entries[t[3]];
+      if (!e) return t;
+      if (!moved.has(t[3])) moved.set(t[3], entries.push(e) - 1);
+      const copy = [...t] as Token;
+      copy[3] = moved.get(t[3])!;
+      return copy;
+    }));
+    return { raw: [], paras, entries };
+  });
+  const chapters = b.chapters.map((c) => ({ ...c, paras: [], words: c.paras.reduce((n, p) => n + p.length, 0) }));
+  return { book: { ...b, split: true, entries: [], chapters }, parts };
+}
+
+/** The chapter that a smaller heading belongs to. */
+export function mainOf(b: Book, chapter: number): number {
+  while (chapter > 0 && b.chapters[chapter].sub) chapter--;
+  return chapter;
 }
 
 export function parseBook(text: string): Book {

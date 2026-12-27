@@ -465,18 +465,20 @@ def read_text(path):
     while i < len(lines) and (m := re.match(r"(\w+):\s*(.+)", lines[i])):
         meta[m[1]] = m[2].strip()
         i += 1
-    chapters = []
+    chapters, part = [], None
     for line in lines[i:]:
         line = re.sub(r"\s+", " ", line).strip()
-        if line.startswith("# "):
-            chapters.append({"title": line[2:], "paras": []})
+        if line.startswith("## "):  # a part of the book: it holds the chapters that follow
+            part = line[3:]
+        elif line.startswith(("# ", "### ")):  # ### is a smaller heading inside a chapter
+            chapters.append({"title": line.lstrip("# "), "part": part, "sub": line.startswith("###"), "paras": []})
         elif line:
             if not chapters:
                 chapters.append({"title": meta.get("title", ""), "paras": []})
             toks = tokenize(line)
             if toks:
                 chapters[-1]["paras"].append(toks)
-    return meta, [c for c in chapters if c["paras"]]
+    return meta, [c for i, c in enumerate(chapters) if c["paras"] or (chapters[i + 1:] and chapters[i + 1].get("sub") and not c.get("sub"))]
 
 
 def pack(t):
@@ -507,7 +509,7 @@ def main():
         **meta,
         "credits": "Tashkil by CATT (Apache 2.0). Word data from Camel Morph MSA, CAMeL Lab (CC BY 4.0).",
         "entries": entries,
-        "chapters": [{"title": c["title"], "paras": [[pack(t) for t in p] for p in c["paras"]]} for c in chapters],
+        "chapters": [{"title": c["title"], **({"part": c["part"]} if c.get("part") else {}), **({"sub": True} if c.get("sub") else {}), "paras": [[pack(t) for t in p] for p in c["paras"]]} for c in chapters],
     }
     json.dump(book, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     toks = [t for p in paras for t in p]

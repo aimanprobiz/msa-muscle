@@ -7,8 +7,8 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 - `src/tools/` holds the dictionary and the tashkil model, fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
 - `src/saved.ts` holds the words you save and decides when each one comes back.
-- `public/samples/` holds three short readings from older works. Their texts, corrected by hand, are in `prepare/samples/`.
-- `e2e/read.mjs` opens the built app in Chrome at phone and computer sizes, online and offline.
+- `src/pages.ts` cuts a book into pages, and `src/turn.ts` turns the leaves.
+- `e2e/` holds the tests in Chrome, with a small book of three hadith. `read.mjs` opens the built app in Chrome at phone and computer sizes, online and offline.
 
 ## Run
 
@@ -16,7 +16,7 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 npm install
 npm run dev
 npm test
-npm run build && node e2e/read.mjs path/to/book.json
+npm run build && node e2e/read.mjs
 node e2e/review.mjs
 node e2e/import.mjs path/to/text.pdf path/to/scan.pdf
 ```
@@ -33,8 +33,9 @@ python prepare/prepare.py book.txt book.json --db camel_morph_msa_v1.0.db --fixe
 (`official_releases/lrec-coling2024_release/databases/camel-morph-msa/`).
 `python prepare/compact.py camel_morph_msa_v1.0.db fixes.json src/tools/words.bin` makes the app's own dictionary from the same file.
 `prepare/parity.py` checks that the app and `prepare.py` explain words alike.
-The samples also use `prepare/samples.fixes.py fixes.json all.json`; build `words.bin` from `all.json` too.
-Other prepared books are not part of the app or this repository: load them with "Add a book file".
+`prepare/classical.fixes.py fixes.json all.json` adds corrections found in older works; build `words.bin` from `all.json`.
+In the text, `## ` starts a part of the book, `# ` a chapter and `### ` a smaller heading.
+Prepared books are not part of the app or this repository: load them with "Add a book file".
 
 ## Credits
 

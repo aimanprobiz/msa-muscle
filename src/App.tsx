@@ -6,7 +6,7 @@ import { Reader } from "./Reader";
 import { Review } from "./Review";
 import { dueWords, loadWords, today, useWords } from "./saved";
 import { Shelf } from "./Shelf";
-import { defaults, listBooks, loadSettings, saveSettings, type Settings } from "./store";
+import { clearOld, defaults, listBooks, loadSettings, saveSettings, type Settings } from "./store";
 import { Words } from "./Words";
 
 const TABS = [["", "Books"], ["review", "Review"], ["words", "Words"]] as const;
@@ -46,7 +46,7 @@ export function App() {
   const due = dueWords(useWords(), day).length;
 
   useEffect(() => {
-    Promise.all([listBooks(), loadSettings(), loadWords()])
+    clearOld().catch(() => {}).then(() => Promise.all([listBooks(), loadSettings(), loadWords()]))
       .then(([b, s]) => {
         setSettings(s);
         setBooks(b);

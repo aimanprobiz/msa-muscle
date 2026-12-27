@@ -1,8 +1,10 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Book, Entry, Part, Token } from "./book";
-import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
-import { loadPart, loadPlace, savePlace, type Settings } from "./store";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { mainOf, type Book, type Entry, type Token } from "./book";
 import { Colours } from "./Colours";
+import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
+import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
+import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Settings } from "./store";
+import { copyPages, settle, turnLeaf } from "./turn";
 import { WordCard } from "./WordCard";
 
 interface Props {
@@ -12,12 +14,24 @@ interface Props {
   close: () => void;
 }
 
+/** One chapter with its text, or only the raw text while its tashkil is being added. */
+interface Text {
+  chapter: number;
+  paras: Token[][];
+  entries: Entry[];
+  raw?: string[];
+}
+
+type Spot = [chapter: number, para: number, word: number];
+/** Where to go once the pages are laid out: a page of the section, its last page, or a place in the text. */
+type Goal = { page: number } | { last: true } | { chapter: number; para: number; word?: number };
+
 const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { tokens: Token[]; index: number; tashkil: boolean; picked: number }) {
   return (
-    <p data-para={index}>
+    <p data-para={index} className={isPoem(tokens) ? "poem" : undefined}>
       {tokens.map((t, i) => (
         <span key={i}>
-          {t[0]}
+          {printed(t[0])}
           <span
             role="button"
             tabIndex={i === (picked < 0 ? 0 : picked) ? 0 : -1}
@@ -25,44 +39,97 @@ const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { 
             data-word={i}
             className={t[4]?.u ? "w unsure" : "w"}
           >
-            {tashkil ? t[2] : t[1]}
+            {tashkil ? t[2] : t[1].replace(/[\u064b-\u0652\u0670]/g, "")}
           </span>
-          {t[4]?.z}
+          {t[4]?.z && printed(t[4].z)}
         </span>
       ))}
     </p>
   );
 });
 
-/** The text of a chapter. Books made on this device keep each chapter apart, and it may not be ready yet. */
-function useChapter(book: Book, chapter: number | undefined) {
-  const [part, setPart] = useState<Part & { of: number }>();
+async function loadText(book: Book, chapter: number): Promise<Text> {
+  if (!book.own && !book.split) return { chapter, paras: book.chapters[chapter].paras, entries: book.entries };
+  const p = await loadPart(book.id, chapter);
+  return p?.paras ? { chapter, paras: p.paras, entries: p.entries ?? [] } : { chapter, paras: [], entries: [], raw: p?.raw ?? [] };
+}
+const loadTexts = (book: Book, s: Section) => Promise.all(Array.from({ length: s.to - s.from }, (_, i) => loadText(book, s.from + i)));
+
+const plainOf = (t: Text): Plain =>
+  t.raw ? t.raw.map((text) => ({ poem: false, text })) : t.paras.map((p) => ({ poem: isPoem(p), text: p.map((w) => w[0] + w[2]).join("") + (p[p.length - 1]?.[4]?.z ?? "") }));
+
+/** The text of the open section. Its neighbours are fetched early, so that turning to them doesn't wait. */
+function useTexts(book: Book, sections: Section[], at: number | undefined) {
+  const kept = useRef(new Map<number, Text[]>());
+  const [, redraw] = useState(0);
   const [status, setStatus] = useState<Status>({ stage: "wait", share: 0 });
+
   useEffect(() => {
-    if (!book.own || chapter === undefined) return;
+    if (at === undefined) return;
     let live = true;
-    const load = () =>
-      loadPart(book.id, chapter).then((p) => {
-        if (!live) return;
-        setPart({ ...(p ?? { raw: [] }), of: chapter });
-        if (p && !p.paras) prepareBook(book, chapter);
-      });
+    const fetch = async (i: number) => {
+      if (!sections[i] || kept.current.has(i)) return;
+      const t = await loadTexts(book, sections[i]);
+      if (!live) return;
+      if (t.every((x) => !x.raw)) kept.current.set(i, t);
+      if (i === at) {
+        kept.current.set(i, t);
+        redraw((n) => n + 1);
+      }
+    };
+    for (const i of kept.current.keys()) if (Math.abs(i - at) > 2) kept.current.delete(i);
+    void fetch(at).then(() => {
+      if (live) void fetch(at + 1).then(() => fetch(at - 1));
+    });
+    if (!book.own || at === 0) return () => { live = false; };
+
+    const chapter = sections[at].from;
+    if (statusOf(book.id, chapter).stage !== "ready") prepareBook(book, chapter);
     setStatus(statusOf(book.id, chapter));
     const stop = watch((p, s) => {
       if (p.book !== book.id || p.part !== chapter) return;
       setStatus(s);
-      if (s.stage === "ready") void load();
+      if (s.stage === "ready" && kept.current.get(at)?.some((t) => t.raw)) {
+        kept.current.delete(at);
+        void fetch(at);
+      }
     });
-    void load();
     return () => {
       live = false;
       stop();
     };
-  }, [book, chapter]);
-  if (chapter === undefined) return undefined;
-  if (!book.own) return { paras: book.chapters[chapter].paras, entries: book.entries };
-  if (part?.of !== chapter) return undefined;
-  return part.paras ? { paras: part.paras, entries: part.entries ?? [] } : { paras: [] as Token[][], entries: [] as Entry[], raw: part.raw, status };
+  }, [book, sections, at]);
+  return { texts: at === undefined ? undefined : at === 0 ? NONE : kept.current.get(at), status };
+}
+const NONE: Text[] = [];
+
+/** Counts the pages of the whole book in small steps, so that the app stays quick meanwhile. */
+function useCounted(book: Book, sections: Section[], g: Geometry | undefined, host: React.RefObject<HTMLDivElement | null>): Counted | undefined {
+  const [done, setDone] = useState<Counted>();
+  const key = g && `${keyOf(g)}/${sections.length}/4`;
+  useEffect(() => {
+    if (!g || !key) return;
+    let live = true;
+    (async () => {
+      const old = await loadCount(book.id).catch(() => undefined);
+      if (old?.key === key) return live && setDone(old);
+      await fontReady();
+      const all: Counted = { key, pages: [], starts: [] };
+      for (const s of sections) {
+        const texts = await loadTexts(book, s);
+        await new Promise((ok) => setTimeout(ok));
+        if (!live || !host.current) return;
+        const { pages, starts } = countSection(host.current, book, s, texts.map(plainOf), g);
+        all.pages.push(pages);
+        all.starts.push(...starts);
+      }
+      if (!live) return;
+      setDone(all);
+      saveCount(book.id, all).catch(() => {});
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [book, sections, key]);
+  return done?.key === key ? done : undefined;
 }
 
 function Waiting({ status, retry }: { status: Status; retry: () => void }) {
@@ -86,131 +153,372 @@ function Waiting({ status, retry }: { status: Status; retry: () => void }) {
 }
 
 export function Reader({ book, settings, change, close }: Props) {
-  const [chapter, setChapter] = useState<number>();
-  const [picked, setPicked] = useState<[para: number, word: number]>();
-  const [menu, setMenu] = useState(false);
-  const page = useRef<HTMLElement>(null);
-  const target = useRef(0);
-  const text = useChapter(book, chapter);
-  const shown = text ? (text.raw ? "raw" : "full") : undefined;
+  const sections = useMemo(() => sectionsOf(book), [book]);
+  const [section, setSection] = useState<number>();
+  const [page, setPage] = useState(0);
+  const [own, setOwn] = useState<{ pages: number; heads: number[] }>(); // of the open section, as it is laid out now
+  const [picked, setPicked] = useState<Spot>();
+  const [panel, setPanel] = useState<"contents" | "text">();
+  const [g, setG] = useState<Geometry>();
+  const [slide, setSlide] = useState<number>();
+  const desk = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const sheets = useRef<HTMLDivElement>(null);
+  const flow = useRef<HTMLDivElement>(null);
+  const hidden = useRef<HTMLDivElement>(null);
+  const goal = useRef<Goal>({ page: 0 });
+  const place = useRef<Goal>({ page: 0 }); // what the page shows, to find it again after a change of size
+  const aimed = useRef<number>(undefined); // the page that the layout asked for, until it is shown
+  const turning = useRef<{ old: HTMLElement; ahead: boolean; wait?: "text" | "page" }>(undefined);
+  const [, tick] = useState(0);
+  const { texts, status } = useTexts(book, sections, section);
+  const counted = useCounted(book, sections, g, hidden);
+  const sides = g?.sides ?? 1;
+
+  // ---------- where to start ----------
 
   useEffect(() => {
-    loadPlace(book.id)
-      .catch(() => undefined)
-      .then((p) => {
-        const ok = p && book.chapters[p.chapter];
-        target.current = ok ? p.para : 0;
-        setChapter(ok ? p.chapter : 0);
-      });
-  }, [book]);
+    let live = true;
+    loadPlace(book.id).catch(() => undefined).then((p) => {
+      if (!live) return;
+      if (p && p.chapter >= 0 && book.chapters[p.chapter]) {
+        goal.current = { chapter: p.chapter, para: p.para, word: p.word };
+        setSection(sectionOf(sections, p.chapter));
+      } else setSection(0);
+    });
+    return () => { live = false; };
+  }, [book, sections]);
 
-  // Return to the saved paragraph once the Arabic font has set the line heights.
   useLayoutEffect(() => {
-    if (!shown) return;
-    const go = () => {
-      if (target.current === 0) window.scrollTo(0, 0);
-      else page.current?.querySelector(`[data-para="${target.current}"]`)?.scrollIntoView({ block: "start" });
+    const el = desk.current!;
+    const look = () => {
+      const next = geometryOf({ width: el.clientWidth, height: el.clientHeight }, settings.size);
+      setG((old) => {
+        if (old && keyOf(old) === keyOf(next)) return old;
+        if (old) goal.current = place.current;
+        return next;
+      });
     };
-    go();
-    document.fonts.ready.then(go);
-  }, [chapter, shown]);
+    look();
+    const watcher = new ResizeObserver(look);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [settings.size]);
 
-  useEffect(() => {
-    if (chapter === undefined || !shown) return;
-    let timer = 0;
-    const note = () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const paras = [...(page.current?.querySelectorAll<HTMLElement>("[data-para]") ?? [])];
-        const first = paras.findIndex((p) => p.getBoundingClientRect().bottom > 90);
-        const para = window.scrollY < 40 ? 0 : Math.max(first, 0);
-        target.current = para;
-        savePlace(book.id, { chapter, para }).catch(() => {});
-      }, 250);
-    };
-    note();
-    window.addEventListener("scroll", note, { passive: true });
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("scroll", note);
-    };
-  }, [book, chapter, shown]);
+  // ---------- laying out ----------
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setPicked(undefined);
-      setMenu(false);
-    };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, []);
+  const spotOf = (el: Element | null | undefined): Spot | undefined => {
+    const w = el?.closest<HTMLElement>("[data-word]"), p = w?.closest<HTMLElement>("[data-para]"), c = p?.closest<HTMLElement>("[data-chapter]");
+    return w && p && c ? [Number(c.dataset.chapter), Number(p.dataset.para), Number(w.dataset.word)] : undefined;
+  };
+  const find = (s: { chapter: number; para: number; word?: number }) => {
+    const c = flow.current?.querySelector(`[data-chapter="${s.chapter}"]`);
+    if (s.para === 0 && !s.word) return c;
+    const p = c?.querySelector(`[data-para="${s.para}"]`);
+    return p?.querySelector(`[data-word="${s.word ?? 0}"]`) ?? p ?? c;
+  };
 
-  if (chapter === undefined || !text) return null;
-  const ch = { title: book.chapters[chapter].title, paras: text.paras };
+  const firstOn = (page: number) => {
+    const words = [...flow.current!.querySelectorAll<HTMLElement>(texts![0]?.raw ? "[data-para]" : "[data-word]")];
+    let low = 0, high = words.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (pageOf(words[mid], flow.current!, g!) < page) low = mid + 1;
+      else high = mid;
+    }
+    const el = words[Math.min(low, words.length - 1)];
+    const spot = spotOf(el);
+    return spot ? { chapter: spot[0], para: spot[1], word: spot[2] } : { chapter: sections[section!].from, para: Number(el?.dataset.para ?? 0) };
+  };
 
-  function turn(to: number) {
-    target.current = 0;
-    setPicked(undefined);
-    setMenu(false);
-    setChapter(to);
-  }
+  /** Count the pages of this section and open the one that was asked for. */
+  const arrange = useCallback(() => {
+    if (!g || !flow.current) return;
+    const end = flow.current.querySelector(".end")!;
+    const pages = Math.ceil((pageOf(end, flow.current, g) + 1) / g.sides) * g.sides;
+    const heads = [...flow.current.querySelectorAll("section > :is(h2, h3)")].map((h) => pageOf(h, flow.current!, g));
+    setOwn((o) => (o && o.pages === pages && o.heads.join() === heads.join() ? o : { pages, heads }));
+    const to = goal.current;
+    const found = "chapter" in to ? find(to) : undefined;
+    const n = "last" in to ? pages - 1 : "page" in to ? to.page : found ? pageOf(found, flow.current, g) : 0;
+    const open = Math.min(pages - 1, Math.max(0, n));
+    aimed.current = open - (open % g.sides);
+    setPage(aimed.current);
+    if (found) place.current = to;
+    if (turning.current?.wait) {
+      turning.current.wait = "page";
+      tick((n) => n + 1);
+    }
+  }, [g]);
 
-  function wordAt(el: EventTarget): [number, number] | undefined {
-    const w = (el as HTMLElement).closest?.<HTMLElement>("[data-word]");
-    const p = w?.closest<HTMLElement>("[data-para]");
-    return w && p ? [Number(p.dataset.para), Number(w.dataset.word)] : undefined;
-  }
+  useLayoutEffect(() => {
+    if (!texts || !g) return;
+    arrange();
+    let live = true;
+    void fontReady().then(() => live && arrange());
+    return () => { live = false; };
+  }, [texts, g, arrange]);
 
-  function pick(at: [number, number]) {
-    setMenu(false);
-    setPicked((old) => (old && old[0] === at[0] && old[1] === at[1] ? undefined : at));
-    // Keep the word visible above the card on a phone.
-    requestAnimationFrame(() =>
-      page.current?.querySelector(`[data-para="${at[0]}"] [data-word="${at[1]}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
-    );
-  }
-
-  function keys(e: React.KeyboardEvent) {
-    const at = wordAt(e.target);
-    if (!at) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      pick(at);
+  // The leaf turns once the new page is in place. In another section that is one drawing after its text appears.
+  useLayoutEffect(() => {
+    const t = turning.current;
+    if (!t || !texts || !stage.current || !sheets.current) return;
+    if (t.wait) {
+      t.wait = t.wait === "page" ? undefined : t.wait;
       return;
     }
-    const step = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    let [p, w] = [at[0], at[1] + step];
-    if (w < 0 && p > 0) w = ch.paras[--p].length - 1;
-    else if (w >= ch.paras[p].length && p + 1 < ch.paras.length) [p, w] = [p + 1, 0];
-    page.current?.querySelector<HTMLElement>(`[data-para="${p}"] [data-word="${w}"]`)?.focus();
-    if (picked && ch.paras[p][w]) setPicked([p, w]);
+    turning.current = undefined;
+    turnLeaf(stage.current, sheets.current, t.old, t.ahead, sides);
+  });
+  useEffect(() => settle, []);
+
+  // Remember the first word on the page.
+  useEffect(() => {
+    if (!g || !texts || !flow.current || section === undefined) return;
+    if (aimed.current !== undefined && aimed.current !== page) return;
+    if (section === 0) {
+      place.current = { page };
+      goal.current = { page };
+      const timer = setTimeout(() => savePlace(book.id, { chapter: -1, para: 0 }).catch(() => {}), 300);
+      return () => clearTimeout(timer);
+    }
+    // Only turning the page changes the place. A change of size or font keeps it, so that going back finds the same page.
+    const at = "chapter" in place.current ? place.current : firstOn(page);
+    place.current = goal.current = at;
+    const timer = setTimeout(() => savePlace(book.id, { ...at, page: number, of: total }).catch(() => {}), 300);
+    return () => clearTimeout(timer);
+  });
+
+  // ---------- page numbers ----------
+
+  const pagesOf = (i: number) => (i === section && own ? own.pages : (counted?.pages[i] ?? 0));
+  const before = (i: number) => sections.slice(0, i).reduce((n, _, j) => n + pagesOf(j), 0);
+  const front = pagesOf(0);
+  const all = counted ? before(sections.length) : undefined;
+  const total = all === undefined ? undefined : all - front;
+  const number = counted && section ? before(section) - front + page + 1 : undefined;
+  const startOf = (c: number) => {
+    if (!counted) return undefined;
+    const s = sectionOf(sections, c);
+    return before(s) - front + (s === section && own ? (own.heads[c - sections[s].from] ?? 0) : counted.starts[c]) + 1;
+  };
+  /** The chapter that a page belongs to: the last one that starts on it or before it. */
+  const chapterAt = (s: number, p: number) => {
+    let c = sections[s].from;
+    for (let i = c; i < sections[s].to; i++) if ((s === section && own ? own.heads[i - sections[s].from] : (counted?.starts[i] ?? 0)) <= p) c = i;
+    return c;
+  };
+  const chapter = section ? chapterAt(section, page) : undefined;
+
+  // ---------- moving ----------
+
+  function leave(ahead: boolean) {
+    settle();
+    setPicked(undefined);
+    setPanel(undefined);
+    if (sheets.current && texts) turning.current = { old: copyPages(sheets.current), ahead };
+    tick((n) => n + 1);
   }
 
-  const token = picked && ch.paras[picked[0]]?.[picked[1]];
+  function move(to: number, next: Goal) {
+    if (section === undefined) return;
+    goal.current = place.current = next;
+    if (to === section) arrange();
+    else {
+      if (turning.current) turning.current.wait = "text";
+      setOwn(undefined);
+      setSection(to);
+    }
+  }
+
+  function turn(ahead: boolean) {
+    if (section === undefined || !own || turning.current) return;
+    const p = page + (ahead ? sides : -sides);
+    if (p >= 0 && p < own.pages) {
+      leave(ahead);
+      aimed.current = p;
+      place.current = { page: p };
+      setPage(p);
+    } else if (sections[section + (ahead ? 1 : -1)]) {
+      leave(ahead);
+      move(section + (ahead ? 1 : -1), ahead ? { page: 0 } : { last: true });
+    }
+  }
+
+  function toChapter(c: number) {
+    if (section === undefined) return;
+    leave(section === 0 || c > (chapter ?? 0));
+    move(sectionOf(sections, c), { chapter: c, para: 0 });
+  }
+
+  /** A page of the whole book, counted from the title page. */
+  function toPage(n: number) {
+    if (section === undefined || n === before(section) + page) return;
+    let s = 0;
+    while (s < sections.length - 1 && n >= pagesOf(s)) n -= pagesOf(s++);
+    leave(s > section || (s === section && n > page));
+    move(s, { page: n });
+  }
+
+  function pick(s: Spot | undefined) {
+    setPanel(undefined);
+    setPicked((old) => (s && old && old.join() === s.join() ? undefined : s));
+  }
+
+  function step(from: Spot, way: 1 | -1) {
+    if (!flow.current || !g || !texts) return;
+    let [c, p, w] = from;
+    const words = (cc: number, pp: number) => texts.find((t) => t.chapter === cc)?.paras[pp]?.length ?? 0;
+    w += way;
+    if (w < 0) {
+      if (--p < 0) p = (texts.find((t) => t.chapter === --c)?.paras.length ?? 0) - 1;
+      w = words(c, p) - 1;
+    } else if (w >= words(c, p)) {
+      w = 0;
+      if (!words(c, ++p)) [c, p] = [c + 1, 0];
+    }
+    if (!words(c, p)) return;
+    const el = flow.current.querySelector<HTMLElement>(`[data-chapter="${c}"] [data-para="${p}"] [data-word="${w}"]`);
+    if (!el) return;
+    const n = pageOf(el, flow.current, g);
+    aimed.current = n - (n % sides);
+    if (aimed.current !== page) place.current = { page: aimed.current };
+    setPage(aimed.current);
+    el.focus({ preventScroll: true });
+    if (picked) setPicked([c, p, w]);
+  }
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement;
+      if (e.key === "Escape") {
+        setPicked(undefined);
+        setPanel(undefined);
+        return;
+      }
+      if (el.closest?.("input, select, .menu, .card")) return;
+      const on = spotOf(el);
+      if (on && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        return pick(on);
+      }
+      const way = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
+      if (way && (picked || on)) {
+        e.preventDefault();
+        return step(picked ?? on!, way);
+      }
+      const ahead = way === 1 || e.key === "PageDown" || (e.key === " " && !el.closest?.("button"));
+      if (ahead || way === -1 || e.key === "PageUp") {
+        e.preventDefault();
+        turn(ahead);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  // a swipe to the right turns the left leaf over, as with a printed Arabic book
+  const touch = useRef<{ x: number; y: number; id: number }>(undefined);
+  const swiped = useRef(false);
+  const down = (e: React.PointerEvent) => {
+    swiped.current = false;
+    touch.current = e.pointerType === "mouse" ? undefined : { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const up = (e: React.PointerEvent) => {
+    const t = touch.current;
+    touch.current = undefined;
+    if (!t || t.id !== e.pointerId) return;
+    const [dx, dy] = [e.clientX - t.x, e.clientY - t.y];
+    if (Math.abs(dx) < 40 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+    swiped.current = true;
+    turn(dx > 0);
+  };
+
+  const click = (e: React.MouseEvent) => {
+    if (swiped.current) return void (swiped.current = false);
+    if ((e.target as HTMLElement).closest("button")) return;
+    const spot = spotOf(e.target as HTMLElement);
+    if (spot) return pick(spot);
+    if (picked || panel) return pick(undefined);
+    if (getSelection()?.toString()) return;
+    const box = stage.current!.getBoundingClientRect();
+    const share = (e.clientX - box.left) / box.width;
+    if (share < 0.2) turn(true);
+    else if (share > 0.8) turn(false);
+  };
+
+  // ---------- the word card ----------
+
+  const text = picked && texts?.find((t) => t.chapter === picked[0]);
+  const tokens = picked && text?.paras[picked[1]];
+  const token = picked && tokens?.[picked[2]];
+  const [spot, setSpot] = useState<React.CSSProperties & { side: string }>();
+  // The card goes where the word isn't: on the other page, or on the other half of a single page.
+  useLayoutEffect(() => {
+    if (!picked || !g || !flow.current) return setSpot(undefined);
+    const w = find({ chapter: picked[0], para: picked[1], word: picked[2] })?.getBoundingClientRect();
+    if (!w) return setSpot(undefined);
+    if (sides === 2) {
+      const box = stage.current!.getBoundingClientRect();
+      const left = w.left > box.left + box.width / 2;
+      const width = Math.min(400, g.paper - 40);
+      return setSpot({ side: "over", width, left: box.left + (left ? 0 : g.paper) + (g.paper - width) / 2, top: box.top + 32, maxHeight: g.tall - 64 });
+    }
+    const middle = w.top + w.height / 2;
+    setSpot(middle < innerHeight * 0.52 ? { side: "low", maxHeight: innerHeight - w.bottom - 6 } : { side: "high", maxHeight: w.top - 6 });
+  }, [picked, g, sides, page]);
+
+  // ---------- drawing ----------
+
+  const value = section === undefined ? 0 : before(section) + page;
+  const shown = slide ?? value;
+  const label = (() => {
+    if (all === undefined) return section === 0 ? "Title and contents" : "Counting the pages…";
+    if (shown < front) return "Title and contents";
+    let s = 0, n = shown;
+    while (s < sections.length - 1 && n >= pagesOf(s)) n -= pagesOf(s++);
+    const last = Math.min(total!, shown - front + sides);
+    return (
+      <>
+        <bdi lang="ar" className="ar">{book.chapters[chapterAt(s, n)].title}</bdi>
+        <span>{sides === 2 ? `Pages ${shown - front + 1} and ${last}` : `Page ${shown - front + 1}`} of {total}</span>
+      </>
+    );
+  })();
+  const drop = () => {
+    if (slide !== undefined) toPage(slide);
+    setSlide(undefined);
+  };
+  const mains = book.chapters.flatMap((c, i) => (c.sub ? [] : [i]));
+  const main = chapter === undefined ? undefined : mainOf(book, chapter);
+  const next = mains.find((i) => i > (main ?? -1));
+  const previous = main === undefined ? undefined : mains.filter((i) => i < main).pop();
+  const atEnd = section === sections.length - 1 && !!own && page + sides >= own.pages;
 
   return (
-    <div className={token ? "reader has-card" : "reader"}>
+    <div className="reader">
       <header>
         <button className="quiet" onClick={close}>Books</button>
+        <button className="quiet" aria-expanded={panel === "contents"} onClick={() => { setPicked(undefined); setPanel(panel === "contents" ? undefined : "contents"); }}>Contents</button>
         <button className="switch" role="switch" aria-checked={settings.tashkil} onClick={() => change({ tashkil: !settings.tashkil })}>
           <span>Tashkil</span>
           <i aria-hidden="true" />
         </button>
-        <button className="quiet" aria-expanded={menu} onClick={() => setMenu(!menu)}>Contents and text</button>
+        <button className="quiet" aria-expanded={panel === "text"} onClick={() => { setPicked(undefined); setPanel(panel === "text" ? undefined : "text"); }}>Text</button>
       </header>
 
-      {menu && (
-        <nav className="menu" aria-label="Contents and text settings">
-          <ol lang="ar" dir="rtl">
-            {book.chapters.map((c, i) => (
-              <li key={i}>
-                <button aria-current={i === chapter ? "true" : undefined} onClick={() => turn(i)}>{c.title}</button>
-              </li>
-            ))}
-          </ol>
+      {panel === "contents" && (
+        <nav className="menu contents" aria-label="Contents">
+          <div className="row">
+            <button disabled={next === undefined} onClick={() => toChapter(next!)}>Next chapter</button>
+            <button disabled={previous === undefined} onClick={() => toChapter(previous!)}>Previous chapter</button>
+          </div>
+          <Toc book={book} current={chapter} startOf={startOf} open={toChapter} smaller />
+        </nav>
+      )}
+      {panel === "text" && (
+        <div className="menu" role="group" aria-label="Text settings">
           <div className="row">
             <span>Text size</span>
             <button aria-label="Smaller text" disabled={settings.size <= 22} onClick={() => change({ size: settings.size - 2 })}>−</button>
@@ -220,36 +528,123 @@ export function Reader({ book, settings, change, close }: Props) {
           {(book.source || book.credits) && (
             <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
           )}
-        </nav>
+        </div>
       )}
 
-      <article
-        ref={page}
-        lang="ar"
-        dir="rtl"
-        style={{ fontSize: settings.size }}
-        onClick={(e) => {
-          const at = wordAt(e.target);
-          if (at) pick(at);
-          else setPicked(undefined);
-        }}
-        onKeyDown={keys}
-      >
-        <h1>{ch.title}</h1>
-        {text.status && <Waiting status={text.status} retry={() => prepareBook(book, chapter)} />}
-        {text.raw?.map((p, i) => <p key={`raw-${i}`} data-para={i}>{p}</p>)}
-        {ch.paras.map((p, i) => (
-          <Paragraph key={`${chapter}-${i}`} tokens={p} index={i} tashkil={settings.tashkil} picked={picked?.[0] === i ? picked[1] : -1} />
-        ))}
-        <footer lang="en" dir="ltr">
-          {chapter > 0 && <button onClick={() => turn(chapter - 1)}>Previous chapter</button>}
-          {chapter + 1 < book.chapters.length && <button onClick={() => turn(chapter + 1)}>Next chapter</button>}
-        </footer>
-      </article>
+      <div className="desk" ref={desk}>
+        {g && texts && section !== undefined && (
+          <div className={sides === 2 ? "stage two" : "stage"} ref={stage} style={{ width: g.sides * g.paper, height: g.tall }} onPointerDown={down} onPointerUp={up} onPointerCancel={() => (touch.current = undefined)} onClick={click}>
+            <div className="sheets" ref={sheets} lang="ar" dir="rtl">
+              <div className="flow" ref={flow} style={{ ...flowStyle(g), transform: `translateX(${page * g.paper}px)` }}>
+                {section === 0 ? (
+                  <Front book={book} startOf={startOf} open={toChapter} />
+                ) : (
+                  texts.map((t) => {
+                    const part = partAt(book, t.chapter), Head = headOf(book, t.chapter);
+                    return (
+                      <section key={t.chapter} data-chapter={t.chapter}>
+                        {part && <div className="part-page">{part}</div>}
+                        <Head>{book.chapters[t.chapter].title}</Head>
+                        {t.raw && <Waiting status={status} retry={() => prepareBook(book, t.chapter)} />}
+                        {t.raw?.map((p, i) => <p key={`raw-${i}`} data-para={i}>{p}</p>)}
+                        {t.paras.map((p, i) => (
+                          <Paragraph key={i} tokens={p} index={i} tashkil={settings.tashkil} picked={picked?.[0] === t.chapter && picked[1] === i ? picked[2] : -1} />
+                        ))}
+                      </section>
+                    );
+                  })
+                )}
+                <i className="end" />
+              </div>
+              {section > 0 && Array.from({ length: sides }, (_, i) => (
+                <div key={i} className="margins" style={{ width: g.paper, right: i * g.paper, paddingInline: g.edge }}>
+                  <span>{sides === 2 && i === 0 ? book.title : book.chapters[mainOf(book, chapterAt(section, page + i))].title}</span>
+                  <span>{number !== undefined && arabic(number + i)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="hidden" ref={hidden} lang="ar" dir="rtl" aria-hidden="true" />
+      </div>
 
-      {picked && token && (
-        <WordCard key={picked.join()} tokens={ch.paras[picked[0]]} at={picked[1]} entry={text.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} />
+      <footer className="pager">
+        <button className="arrow" aria-label="Next page" disabled={atEnd} onClick={() => turn(true)}><Arrow /></button>
+        <div>
+          <input
+            type="range" dir="rtl" aria-label="Page" min={0} max={Math.max(1, (all ?? 1) - 1)} step={1} value={shown} disabled={all === undefined}
+            onChange={(e) => { const n = Number(e.target.value); setSlide(n - (n % sides)); }}
+            onPointerUp={drop} onKeyUp={drop} onBlur={drop}
+          />
+          <p role="status">{label}</p>
+        </div>
+        <button className="arrow back" aria-label="Previous page" disabled={!value} onClick={() => turn(false)}><Arrow /></button>
+      </footer>
+
+      {picked && token && spot && (
+        <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} />
       )}
     </div>
   );
 }
+
+const Arrow = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+interface TocProps {
+  book: Book;
+  current?: number;
+  startOf: (chapter: number) => number | undefined;
+  open: (chapter: number) => void;
+  /** also list the smaller headings of one chapter at a time */
+  smaller?: boolean;
+}
+
+function Toc({ book, current, startOf, open, smaller }: TocProps) {
+  const here = useRef<HTMLLIElement>(null);
+  const [wide, setWide] = useState(current === undefined ? undefined : mainOf(book, current));
+  useEffect(() => {
+    here.current?.scrollIntoView({ block: "center" });
+  }, []);
+  return (
+    <ol className="toc" lang="ar" dir="rtl">
+      {book.chapters.flatMap((c, i) => {
+        const main = mainOf(book, i);
+        if (c.sub && (!smaller || main !== wide)) return [];
+        const part = partAt(book, i), page = startOf(i), more = smaller && !c.sub && book.chapters[i + 1]?.sub;
+        const line = (
+          <li key={i} ref={i === current ? here : undefined} className={c.sub ? "sub" : undefined}>
+            {more && <button className="more" aria-label={`Smaller headings of ${c.title}`} aria-expanded={wide === i} onClick={() => setWide(wide === i ? undefined : i)}>{wide === i ? "−" : "+"}</button>}
+            <button aria-current={i === current ? "true" : undefined} onClick={() => open(i)}>
+              <span>{c.title}</span><i aria-hidden="true" /><b>{page === undefined ? "" : arabic(page)}</b>
+            </button>
+          </li>
+        );
+        return part ? [<li key={`part-${i}`} className="toc-part">{part}</li>, line] : [line];
+      })}
+    </ol>
+  );
+}
+
+function Front(props: TocProps) {
+  const { book } = props;
+  return (
+    <>
+      <div className="title-page">
+        <div className="frame">
+          <h1>{book.title}</h1>
+          <Star />
+          {book.author && <p>{book.author}</p>}
+        </div>
+      </div>
+      <h2>المحتويات</h2>
+      <Toc {...props} />
+    </>
+  );
+}
+
+/** The eight-pointed star of old bindings and chapter openings. */
+export const Star = () => (
+  <svg className="star" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+    <g fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="11" y="11" width="26" height="26" /><rect x="11" y="11" width="26" height="26" transform="rotate(45 24 24)" /><circle cx="24" cy="24" r="6" /></g>
+  </svg>
+);

@@ -12,7 +12,7 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "icon-192.png"],
       // The PDF reader is stored with the app. The dictionary, the tashkil model and its engine are fetched when first needed.
-      workbox: { globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2}", "samples/*.json"], maximumFileSizeToCacheInBytes: 3_000_000 },
+      workbox: { globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2}"], maximumFileSizeToCacheInBytes: 3_000_000 },
       manifest: {
         name: "MSA Muscle",
         short_name: "MSA Muscle",

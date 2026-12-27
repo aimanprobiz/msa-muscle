@@ -63,10 +63,12 @@ interface Props {
   at: number;
   entry?: Entry;
   book: string;
+  /** where there is room for it */
+  place: React.CSSProperties & { side: string };
   close: () => void;
 }
 
-export function WordCard({ tokens, at, entry, book, close }: Props) {
+export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close }: Props) {
   const token = tokens[at];
   const saved = useWords().find((w) => w.id === wordId(token, entry));
   const [failed, setFailed] = useState(false);
@@ -78,7 +80,7 @@ export function WordCard({ tokens, at, entry, book, close }: Props) {
   }
 
   return (
-    <aside className="card" aria-label="Word details">
+    <aside className={`card ${side}`} style={place} aria-label="Word details">
       <div className="top">
         <strong lang="ar" dir="rtl" className="ar">{token[2]}</strong>
         <div>

@@ -1,17 +1,10 @@
-// Saves words from a sample, reviews them and restores a backup. Usage: npm run build, then: node e2e/review.mjs [folder for screenshots]
+// Saves words from a book, reviews them and restores a backup. Usage: npm run build, then: node e2e/review.mjs [folder for screenshots]
 // With APP=https://... it tests that address instead of the local build.
-import { spawn } from "node:child_process";
-import { chromium } from "playwright-core";
+import { onPage, start, still, tap, wordAt } from "./start.mjs";
 
 const [shots] = process.argv.slice(2);
-const app = process.env.APP ?? "http://localhost:4184/";
-const server = process.env.APP ? undefined : spawn("npx", ["vite", "preview", "--port", "4184", "--strictPort"], { stdio: "pipe", detached: true });
-if (server) await new Promise((ok) => server.stdout.on("data", (d) => String(d).includes("4184") && ok()));
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
-let failed = 0;
-const check = (name, ok, info = "") => { console.log(ok ? "ok  " : "FAIL", name, info); failed += !ok; };
 
-async function visit(name, options) {
+await start(4184, async ({ app, browser, check, name, options }) => {
   const ctx = await browser.newContext(options);
   const page = await ctx.newPage();
   const errors = [];
@@ -23,21 +16,25 @@ async function visit(name, options) {
   };
   const tab = (n) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: n }).click();
   const button = (n) => page.getByRole("button", { name: n, exact: true });
-  const word = (i) => page.locator(`[data-para="0"] [data-word="${i}"]`);
 
   await page.goto(app);
-  await page.getByText("Sample readings").waitFor();
+  await page.getByText("Add a book file").waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   await shot("home");
   await tab("Review");
-  check(`${name}: review explains itself when empty`, await page.getByText("You haven't saved any words yet").isVisible());
+  check(`${name}: review explains itself when empty`, await page.getByText("You haven't saved any words yet").waitFor().then(() => true));
   await shot("review-empty");
   await tab("Books");
 
-  await page.getByText("الفصول").click();
-  await page.locator("article h1").waitFor();
-  await word(1).click();
+  await page.setInputFiles("input[accept*=json]", "e2e/book.json");
+  await page.locator(".title-page").waitFor();
+  await page.getByRole("button", { name: "Contents" }).click();
+  await page.locator(".contents .toc button:not(.more)").first().click();
+  await still(page);
+  const words = (await onPage(page)).filter((w) => w.startsWith("0,1,"));
+  const word = (i) => wordAt(page, words[i]);
+  await tap(page, words[1]);
   await shot("card-unsaved");
   await page.keyboard.press("Escape");
   await tabFromBook();
@@ -45,10 +42,11 @@ async function visit(name, options) {
   check(`${name}: opening a card saves nothing`, (await page.locator(".words > li").count()) === 0);
   await page.goBack();
   await page.goBack();
-  await page.locator("article h1").waitFor();
+  await word(1).waitFor();
+  await still(page);
   check(`${name}: the back button returns to the book`, true);
-  for (const i of [6, 8, 18]) {
-    await word(i).click();
+  for (const i of [2, 5, 8]) {
+    await tap(page, words[i]);
     await button("Save").click();
     await button("Saved").waitFor();
   }
@@ -124,9 +122,9 @@ async function visit(name, options) {
   check(`${name}: review works offline after three days`, await page.locator(".answer .gloss").isVisible());
   await page.getByRole("button", { name: "Stop" }).click();
   await tab("Books");
-  await page.getByText("رياض الصالحين").click();
-  await page.locator("article h1").waitFor();
-  check(`${name}: another sample opens offline`, true);
+  await page.locator(".cover").click();
+  await word(1).waitFor();
+  check(`${name}: the book opens offline at the same page`, true);
   check(`${name}: no errors`, errors.length === 0, errors.join(" | "));
   await ctx.close();
 
@@ -134,15 +132,4 @@ async function visit(name, options) {
     await page.getByRole("button", { name: "Books" }).click();
     await tab("Words");
   }
-}
-
-try {
-  await Promise.all([
-    visit("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }),
-    visit("computer", { viewport: { width: 1280, height: 800 } }),
-  ]);
-} finally {
-  await browser.close();
-  if (server) process.kill(-server.pid);
-}
-process.exit(failed ? 1 : 0);
+});
