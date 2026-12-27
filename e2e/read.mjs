@@ -137,6 +137,25 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   }
   check(`${name}: nothing scrolls sideways`, await wide());
 
+  // English
+  if (data.chapters[0].english) {
+    const globes = page.locator(".globe"), english = page.locator(".english");
+    await globes.first().click();
+    const start = data.chapters[0].english[0][0][1];
+    check(`${name}: the globe shows the page in English`, (await english.innerText()).includes(start.slice(0, 40)) && (await english.innerText()).includes(data.chapters[0].titleEn));
+    await shot("english");
+    await globes.first().click();
+    check(`${name}: the globe closes it again`, (await english.count()) === 0);
+    await globes.last().click();
+    await english.waitFor();
+    await shot("english-last");
+    await page.keyboard.press("PageDown");
+    await still(page);
+    check(`${name}: the next page opens in Arabic`, (await english.count()) === 0);
+    await page.keyboard.press("PageUp");
+    await still(page);
+  }
+
   // the place is kept, through a change of size and without internet
   await page.getByRole("button", { name: "Next page" }).click();
   await still(page);

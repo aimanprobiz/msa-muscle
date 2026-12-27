@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { mainOf, type Book, type Entry, type Token } from "./book";
+import { mainOf, type Book, type English, type Entry, type Token } from "./book";
 import { Colours } from "./Colours";
+import { englishOf, type PageEnglish } from "./english";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Settings } from "./store";
@@ -19,6 +20,7 @@ interface Text {
   paras: Token[][];
   entries: Entry[];
   raw?: string[];
+  english?: English;
 }
 
 type Spot = [chapter: number, para: number, word: number];
@@ -49,9 +51,9 @@ const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { 
 });
 
 async function loadText(book: Book, chapter: number): Promise<Text> {
-  if (!book.own && !book.split) return { chapter, paras: book.chapters[chapter].paras, entries: book.entries };
+  if (!book.own && !book.split) return { chapter, paras: book.chapters[chapter].paras, entries: book.entries, english: book.chapters[chapter].english };
   const p = await loadPart(book.id, chapter);
-  return p?.paras ? { chapter, paras: p.paras, entries: p.entries ?? [] } : { chapter, paras: [], entries: [], raw: p?.raw ?? [] };
+  return p?.paras ? { chapter, paras: p.paras, entries: p.entries ?? [], english: p.english } : { chapter, paras: [], entries: [], raw: p?.raw ?? [] };
 }
 const loadTexts = (book: Book, s: Section) => Promise.all(Array.from({ length: s.to - s.from }, (_, i) => loadText(book, s.from + i)));
 
@@ -160,6 +162,7 @@ export function Reader({ book, settings, change, close }: Props) {
   const [picked, setPicked] = useState<Spot>();
   const [panel, setPanel] = useState<"contents" | "text">();
   const [g, setG] = useState<Geometry>();
+  const [globe, setGlobe] = useState<{ side: number; english: PageEnglish }>(); // the page beside this many others whose English is open
   const [slide, setSlide] = useState<number>();
   const desk = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -313,6 +316,7 @@ export function Reader({ book, settings, change, close }: Props) {
     turned.current = true;
     setPicked(undefined);
     setPanel(undefined);
+    setGlobe(undefined);
   }
 
   function move(to: number, next: Goal) {
@@ -355,6 +359,7 @@ export function Reader({ book, settings, change, close }: Props) {
   }
 
   function pick(s: Spot | undefined) {
+    setGlobe(undefined);
     setPanel(undefined);
     setPicked((old) => (s && old && old.join() === s.join() ? undefined : s));
   }
@@ -389,6 +394,7 @@ export function Reader({ book, settings, change, close }: Props) {
       if (e.key === "Escape") {
         setPicked(undefined);
         setPanel(undefined);
+        setGlobe(undefined);
         return;
       }
       if (el.closest?.("input, select, .menu, .card")) return;
@@ -431,7 +437,7 @@ export function Reader({ book, settings, change, close }: Props) {
 
   const click = (e: React.MouseEvent) => {
     if (swiped.current) return void (swiped.current = false);
-    if ((e.target as HTMLElement).closest("button")) return;
+    if ((e.target as HTMLElement).closest("button, .english")) return;
     const spot = spotOf(e.target as HTMLElement);
     if (spot) return pick(spot);
     if (picked || panel) return pick(undefined);
@@ -441,6 +447,22 @@ export function Reader({ book, settings, change, close }: Props) {
     if (share < 0.2) turn(true);
     else if (share > 0.8) turn(false);
   };
+
+  // ---------- the page in English ----------
+
+  const translated = book.chapters.reduce((n, c, i) => (c.titleEn ? i : n), -1);
+  function toggleGlobe(side: number) {
+    setPicked(undefined);
+    setPanel(undefined);
+    if (globe?.side === side || !texts || !own || section === undefined) return setGlobe(undefined);
+    const words = [...flow.current!.querySelectorAll<HTMLElement>("[data-word]")].filter((w) => pageOf(w, flow.current!, g!) === page + side);
+    const [first, last] = [spotOf(words[0]), spotOf(words[words.length - 1])];
+    const heading = (c: number) => own.heads[c - sections[section].from] === page + side;
+    const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn, heading: heading(t.chapter), words: t.paras.map((p) => p.length), english: t.english }));
+    setGlobe({ side, english: englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]) });
+  }
+  // the pages are cut differently now
+  useEffect(() => setGlobe(undefined), [g, section, page]);
 
   // ---------- the word card ----------
 
@@ -557,6 +579,19 @@ export function Reader({ book, settings, change, close }: Props) {
                 </div>
               ))}
             </div>
+            {globe && (
+              // beside its page where two are open, and otherwise in its place
+              <aside className="english" lang="en" aria-label="This page in English" style={{ width: g.paper, left: sides === 2 && globe.side === 1 ? g.paper : 0, paddingInline: g.edge }}>
+                {globe.english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
+                {globe.english.missing && (
+                  <p className="note">{globe.english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
+                )}
+                {globe.english.pieces.length > 0 && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
+              </aside>
+            )}
+            {translated >= 0 && section > 0 && Array.from({ length: sides }, (_, i) => (
+              <button key={i} className="globe" style={i ? { left: g.edge - 12 } : { right: g.edge - 12 }} aria-pressed={globe?.side === i} aria-label={sides === 2 ? `English of the ${i ? "left" : "right"} page` : "English of this page"} onClick={() => toggleGlobe(i)}><Globe /></button>
+            ))}
             {sides === 1 && <><i className="edges" /><i className="spine" /></>}
           </div>
         )}
@@ -584,6 +619,8 @@ export function Reader({ book, settings, change, close }: Props) {
 }
 
 const Arrow = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+const Globe = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="8.5" /><ellipse cx="12" cy="12" rx="3.8" ry="8.5" /><path d="M3.5 12h17M4.8 7.8h14.4M4.8 16.2h14.4" /></g></svg>;
 
 interface TocProps {
   book: Book;

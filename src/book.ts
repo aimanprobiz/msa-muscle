@@ -39,8 +39,14 @@ export interface Extra {
 /** text before the word, the word as printed, the word with tashkil, entry number */
 export type Token = [pre: string, plain: string, vowelled: string, entry: number, extra?: Extra];
 
+/** For each paragraph its sentences in English, each with the word it starts at. */
+export type English = [word: number, text: string][][];
+
 export interface Chapter {
   title: string;
+  /** a chapter that is translated has this too */
+  titleEn?: string;
+  english?: English;
   /** the part of the book it belongs to */
   part?: string;
   /** a smaller heading inside the chapter before it */
@@ -72,6 +78,7 @@ export interface Part {
   raw: string[];
   paras?: Token[][];
   entries?: Entry[];
+  english?: English;
 }
 
 /** Take the chapters out of a prepared book, each with only the word details that it needs. */
@@ -87,9 +94,9 @@ export function splitBook(b: Book): { book: Book; parts: Part[] } {
       copy[3] = moved.get(t[3])!;
       return copy;
     }));
-    return { raw: [], paras, entries };
+    return { raw: [], paras, entries, english: c.english };
   });
-  const chapters = b.chapters.map((c) => ({ ...c, paras: [], words: c.paras.reduce((n, p) => n + p.length, 0) }));
+  const chapters = b.chapters.map((c) => ({ ...c, english: undefined, paras: [], words: c.paras.reduce((n, p) => n + p.length, 0) }));
   return { book: { ...b, split: true, entries: [], chapters }, parts };
 }
 

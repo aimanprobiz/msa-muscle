@@ -199,6 +199,13 @@ header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: s
 .arrow { width: 52px; height: 56px; display: grid; place-items: center; }
 .arrow.back svg { transform: scaleX(-1); }
 
+.globe { position: absolute; bottom: 0; display: grid; place-items: center; width: 48px; height: 44px; padding: 0; color: var(--soft); }
+.globe[aria-pressed="true"] { color: var(--green); }
+.english { position: absolute; inset-block: 0 44px; overflow: auto; padding-block: 1.25rem; background: var(--paper); font-size: 1.0625rem; line-height: 1.65; }
+.english p { margin: 0 0 0.75rem; }
+.english h3 { font-size: 1.125rem; line-height: 1.4; margin: 0 0 0.75rem; color: var(--green); }
+.english > * + h3 { margin-top: 1.25rem; }
+.english .note { font-size: 0.875rem; color: var(--soft); }
 .w { cursor: pointer; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .w:hover { background: color-mix(in srgb, var(--wash) 60%, transparent); } }
 .w[aria-pressed="true"] { background: var(--wash); box-shadow: 0 0 0 3px var(--wash); }
