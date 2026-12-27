@@ -143,15 +143,12 @@ header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: s
 /* the book: paper, columns and margins. src/pages.ts sets the sizes */
 .reader { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: clip; }
 .desk { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: clip; }
-.stage { position: relative; perspective: 2200px; touch-action: pan-y pinch-zoom; }
+.stage { position: relative; touch-action: pan-y pinch-zoom; }
 .stage.two::before { content: ""; position: absolute; inset: 3px -7px -5px; border-radius: 4px; background: repeating-linear-gradient(to right, var(--paper) 0 1px, var(--line) 1px 2px); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
 .sheets { position: absolute; inset: 0; overflow: clip; background: var(--paper); font-family: "Scheherazade New", serif; }
 .two .sheets { border-radius: 3px; }
 /* One page at a time is still half of an open book: the spine is on its inner side, with a strip of the facing page. */
-.bound, .spread { position: absolute; }
-.spread { z-index: 1; perspective: 2200px; pointer-events: none; }
-.spread > .sheets { inset: 0 auto 0 0; }
-.turning .stage { opacity: 0; }
+.bound { position: absolute; }
 .bound::before { content: ""; position: absolute; inset-block: 0; width: 100vw; background: var(--paper); }
 .bound.right::before { right: 100%; }
 .bound.left::before { left: 100%; }
@@ -180,9 +177,6 @@ header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: s
 .star { color: var(--gold); }
 .part-page { display: grid; place-items: center; text-align: center; font-size: 1.45em; line-height: 1.9; font-weight: 700; color: var(--green); text-wrap: balance; }
 .hidden { position: absolute; inset: 0; overflow: clip; visibility: hidden; pointer-events: none; font-family: "Scheherazade New", serif; }
-.leaf { backface-visibility: hidden; will-change: transform; }
-.copy { pointer-events: none; }
-.shade { position: absolute; inset: 0; opacity: 0; background: linear-gradient(to right, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.03) 50%, rgb(0 0 0 / 0.16)); }
 
 .toc { list-style: none; padding: 0; margin: 0; font: 1.3rem/1.6 "Scheherazade New", serif; }
 .toc li { display: flex; align-items: baseline; }

@@ -36,5 +36,5 @@ export const tap = async (page, at) => {
   const b = await boxOf(page, at);
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 };
-/** The leaf has turned and the pages are laid out. */
+/** The pages are laid out. */
 export const still = (page) => page.waitForTimeout(900);

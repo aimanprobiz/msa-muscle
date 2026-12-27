@@ -7,7 +7,7 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 - `src/tools/` holds the dictionary and the tashkil model, fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
 - `src/saved.ts` holds the words you save and decides when each one comes back.
-- `src/pages.ts` cuts a book into pages, and `src/turn.ts` turns the leaves.
+- `src/pages.ts` cuts a book into pages.
 - `src/roots.txt` gives each root a short meaning. `prepare/roots.py` makes it from `prepare/roots.txt`, written by hand, and the dictionary.
 - `e2e/` holds the tests in Chrome, with a small book of three hadith. `read.mjs` opens the built app in Chrome at phone and computer sizes, online and offline.
 

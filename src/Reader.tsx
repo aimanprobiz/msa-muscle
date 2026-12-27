@@ -4,7 +4,6 @@ import { Colours } from "./Colours";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Settings } from "./store";
-import { copyPages, settle, turnBound, turnLeaf } from "./turn";
 import { WordCard } from "./WordCard";
 
 interface Props {
@@ -170,8 +169,7 @@ export function Reader({ book, settings, change, close }: Props) {
   const goal = useRef<Goal>({ page: 0 });
   const place = useRef<Goal>({ page: 0 }); // what the page shows, to find it again after a change of size
   const aimed = useRef<number>(undefined); // the page that the layout asked for, until it is shown
-  const turning = useRef<{ old: HTMLElement; ahead: boolean; right: boolean; one?: boolean; wait?: "text" | "page" }>(undefined);
-  const [, tick] = useState(0);
+  const turned = useRef(false);
   const { texts, status } = useTexts(book, sections, section);
   const counted = useCounted(book, sections, g, hidden);
   const sides = g?.sides ?? 1;
@@ -246,10 +244,6 @@ export function Reader({ book, settings, change, close }: Props) {
     aimed.current = open - (open % g.sides);
     setPage(aimed.current);
     if (found) place.current = to;
-    if (turning.current?.wait) {
-      turning.current.wait = "page";
-      tick((n) => n + 1);
-    }
   }, [g]);
 
   useLayoutEffect(() => {
@@ -268,19 +262,12 @@ export function Reader({ book, settings, change, close }: Props) {
     return (before + page) % 2 === 0;
   })();
 
-  // The leaf turns once the new page is in place. In another section that is one drawing after its text appears.
+  // Another page simply appears, softly and without any movement.
   useLayoutEffect(() => {
-    const t = turning.current;
-    if (!t || !texts || !stage.current || !sheets.current) return;
-    if (t.wait) {
-      t.wait = t.wait === "page" ? undefined : t.wait;
-      return;
-    }
-    turning.current = undefined;
-    if (sides === 2) turnLeaf(stage.current, sheets.current, t.old, t.ahead);
-    else turnBound(stage.current, sheets.current, t.old, { ahead: t.ahead, one: !!t.one, from: t.right, to: right, paper: g!.paper, peek: g!.peek, outer: g!.outer });
+    if (!turned.current || !texts || !own || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    turned.current = false;
+    for (const e of sheets.current?.children ?? []) e.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
   });
-  useEffect(() => settle, []);
 
   // Remember the first word on the page.
   useEffect(() => {
@@ -322,12 +309,10 @@ export function Reader({ book, settings, change, close }: Props) {
 
   // ---------- moving ----------
 
-  function leave(ahead: boolean, one = false) {
-    settle();
+  function leave() {
+    turned.current = true;
     setPicked(undefined);
     setPanel(undefined);
-    if (sheets.current && texts) turning.current = { old: copyPages(sheets.current), ahead, right, one };
-    tick((n) => n + 1);
   }
 
   function move(to: number, next: Goal) {
@@ -335,29 +320,28 @@ export function Reader({ book, settings, change, close }: Props) {
     goal.current = place.current = next;
     if (to === section) arrange();
     else {
-      if (turning.current) turning.current.wait = "text";
       setOwn(undefined);
       setSection(to);
     }
   }
 
   function turn(ahead: boolean) {
-    if (section === undefined || !own || turning.current) return;
+    if (section === undefined || !own) return;
     const p = page + (ahead ? sides : -sides);
     if (p >= 0 && p < own.pages) {
-      leave(ahead, true);
+      leave();
       aimed.current = p;
       place.current = { page: p };
       setPage(p);
     } else if (sections[section + (ahead ? 1 : -1)]) {
-      leave(ahead, true);
+      leave();
       move(section + (ahead ? 1 : -1), ahead ? { page: 0 } : { last: true });
     }
   }
 
   function toChapter(c: number) {
     if (section === undefined) return;
-    leave(section === 0 || c > (chapter ?? 0));
+    leave();
     move(sectionOf(sections, c), { chapter: c, para: 0 });
   }
 
@@ -366,7 +350,7 @@ export function Reader({ book, settings, change, close }: Props) {
     if (section === undefined || n === before(section) + page) return;
     let s = 0;
     while (s < sections.length - 1 && n >= pagesOf(s)) n -= pagesOf(s++);
-    leave(s > section || (s === section && n > page));
+    leave();
     move(s, { page: n });
   }
 
