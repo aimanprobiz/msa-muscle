@@ -47,12 +47,17 @@ await start(4181, async ({ app, browser, check, name, options }) => {
 
   // pages
   const pages = [];
+  const halves = [];
+  const half = async () => name === "phone" && halves.push(await page.locator(".stage").evaluate((s) => s.classList.contains("right") ? "right" : "left"));
+  await half();
   for (let i = 0; i < 6; i++) {
     if (await page.getByRole("button", { name: "Next page" }).isDisabled()) break;
     await page.getByRole("button", { name: "Next page" }).click();
     await still(page);
     pages.push(await onPage(page));
+    await half();
   }
+  if (name === "phone") check(`${name}: right and left pages take turns`, halves.every((h, i) => h === (i % 2 ? "left" : "right")), halves.join());
   const order = (w) => w.split(",").reduce((n, x) => n * 10000 + Number(x), 0);
   const all = [words, ...pages].flat().map(order);
   check(`${name}: page after page, no word is skipped or repeated`, pages.length > 1 && all.every((n, i) => !i || n > all[i - 1]) && order(pages[0][0]) > order(last), `${pages.length} pages, ${all.length} words`);
@@ -99,9 +104,12 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await page.locator(".contents .toc button:not(.more)").first().click();
   await still(page);
   words = await onPage(page);
-  const marks = await wordAt(page, words[3]).innerText();
+  const places = () => page.evaluate(() => [...document.querySelectorAll(".flow [data-word]")].map((w) => { const b = w.getBoundingClientRect(); return [b.x, b.y, b.width].map((n) => n.toFixed(2)).join(); }).join(" "));
+  const marks = await wordAt(page, words[3]).innerText(), before = await places();
   await page.getByRole("switch").click();
-  const without = await wordAt(page, words[3]).innerText();
+  const without = await wordAt(page, words[3]).evaluate((w) => getComputedStyle(w, "::after").content);
+  check(`${name}: no word moves without tashkil`, (await places()) === before);
+  await shot("plain");
   check(`${name}: the switch removes the tashkil`, /[\u064b-\u0652]/.test(marks) && !/[\u064b-\u0652]/.test(without), `${marks} / ${without}`);
   await page.getByRole("switch").click();
   await still(page);
@@ -124,6 +132,7 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     await tap(page, rich);
     const end = page.locator(".steps li").last().locator(".ar").first();
     check(`${name}: the steps end at the word on the page`, (await end.innerText()).replaceAll("\u200d", "").trim() === (await wordAt(page, rich).innerText()).trim());
+    check(`${name}: the root has a meaning`, (await page.locator(".steps .means").first().innerText()).length > 2, await page.locator(".steps .means").first().innerText());
     await page.keyboard.press("Escape");
   }
   check(`${name}: nothing scrolls sideways`, await wide());

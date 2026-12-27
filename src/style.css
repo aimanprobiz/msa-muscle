@@ -147,6 +147,19 @@ header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: s
 .stage.two::before { content: ""; position: absolute; inset: 3px -7px -5px; border-radius: 4px; background: repeating-linear-gradient(to right, var(--paper) 0 1px, var(--line) 1px 2px); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
 .sheets { position: absolute; inset: 0; overflow: clip; background: var(--paper); font-family: "Scheherazade New", serif; }
 .two .sheets { border-radius: 3px; }
+/* One page at a time is still half of an open book: the spine is on its inner side, with a strip of the facing page. */
+.bound, .spread { position: absolute; }
+.spread { z-index: 1; perspective: 2200px; pointer-events: none; }
+.spread > .sheets { inset: 0 auto 0 0; }
+.turning .stage { opacity: 0; }
+.bound::before { content: ""; position: absolute; inset-block: 0; width: 100vw; background: var(--paper); }
+.bound.right::before { right: 100%; }
+.bound.left::before { left: 100%; }
+.spine { position: absolute; inset-block: 0; width: 72px; margin-left: -36px; pointer-events: none; background: linear-gradient(to right, transparent, var(--fold) 47%, var(--line) 50%, var(--fold) 53%, transparent); }
+.edges { position: absolute; inset-block: 0; width: 5px; pointer-events: none; background: repeating-linear-gradient(to right, var(--paper) 0 1px, var(--line) 1px 2px); }
+.bound.right > .spine, .bound.left > .edges { left: 0; }
+.bound.left > .spine { left: 100%; }
+.bound.right > .edges { right: 0; }
 .two .sheets::after { content: ""; position: absolute; inset: 0 calc(50% - 44px); pointer-events: none; background: linear-gradient(to right, transparent, var(--fold) 48%, var(--fold) 52%, transparent); }
 .flow, .hidden .flow { position: absolute; column-fill: auto; line-height: 1.95; }
 .flow p { margin: 0; text-align: justify; text-indent: 1.2em; orphans: 2; widows: 2; }
@@ -195,6 +208,9 @@ header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: s
 .w { cursor: pointer; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .w:hover { background: color-mix(in srgb, var(--wash) 60%, transparent); } }
 .w[aria-pressed="true"] { background: var(--wash); box-shadow: 0 0 0 3px var(--wash); }
+/* Without tashkil the vowelled word still takes its place, unseen, so that nothing on the page moves. */
+.plain { position: relative; color: transparent; }
+.plain::after { content: attr(data-plain) / ""; position: absolute; inset: 0 -1em; text-align: center; text-indent: 0; line-height: normal; white-space: nowrap; color: var(--ink); pointer-events: none; }
 .unsure { text-decoration: underline dotted var(--amber) 2px; text-underline-offset: 0.45em; }
 
 .card { position: fixed; z-index: 4; overflow: auto; padding: 0.75rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 4px 24px rgb(0 0 0 / 0.12); }
@@ -217,6 +233,8 @@ header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: s
 .steps li:last-child::after { display: none; }
 .steps li > .ar { font-size: 1.75rem; line-height: 1.75; text-align: left; white-space: nowrap; }
 .steps li > :last-child { color: var(--soft); line-height: 1.4; }
+.means { font-weight: 600; color: var(--ink); }
+.steps small { display: block; font-size: 0.875rem; }
 .steps bdi { font-size: 1.2em; line-height: 1.2; color: var(--ink); }
 .root { color: var(--green); font-weight: 700; }
 .changed { color: var(--amber); font-weight: 700; }

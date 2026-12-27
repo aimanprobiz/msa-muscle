@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Entry, Token } from "./book";
 import { formOf, kindOf, noStepsReason, paintStep, roleOf, rootClass } from "./grammar";
+import { useRootMeaning } from "./roots";
 import { keep, newWord, setGone, useWords, wordId } from "./saved";
 
 /** Set the Arabic inside an English note in the Arabic font. */
@@ -17,6 +18,8 @@ export function WordDetails({ token, entry, here = true }: { token: Token; entry
   const steps = entry?.steps ?? [];
   const reason = entry && noStepsReason(entry);
   const attached = [...(entry?.before ?? []), ...(entry?.after ?? [])];
+  const meaning = useRootMeaning(entry?.root);
+  const root = meaning && <><b className="means">{meaning.text}</b>{meaning.basic && " (its basic verb)"}</>;
   const see = [...new Set([type?.see, form?.see, kind?.see].filter(Boolean))];
 
   return (
@@ -34,7 +37,7 @@ export function WordDetails({ token, entry, here = true }: { token: Token; entry
                 <span lang="ar" dir="rtl" className="ar">
                   {i === 0 ? <b className="root">{step[0]}</b> : paintStep(step).map(([t, paint], j) => <span key={j} className={paint}>{t}</span>)}
                 </span>
-                <span>{withArabic(step[1])}</span>
+                <span>{i === 0 && root ? <>{root}<small>{step[1]}</small></> : withArabic(step[1])}</span>
               </li>
             ))}
           </ol>
@@ -44,6 +47,7 @@ export function WordDetails({ token, entry, here = true }: { token: Token; entry
       {reason && <p className="fixed">{reason}</p>}
 
       <dl>
+        {!steps.length && !!entry?.root?.length && (<><dt>Root</dt><dd><bdi lang="ar" className="ar">{entry.root.join(" ")}</bdi> {root}</dd></>)}
         {kind && (<><dt>Type</dt><dd><bdi lang="ar" className="ar">{kind.ar}</bdi> {kind.en}</dd></>)}
         {form && (<><dt>Form</dt><dd>{form.label}</dd></>)}
         {type && (<><dt>Root type</dt><dd><bdi lang="ar" className="ar">{type.ar}</bdi> {type.en}</dd></>)}

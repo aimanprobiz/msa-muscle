@@ -5,6 +5,9 @@ import type { Book, Token } from "./book";
 export interface Geometry {
   /** pages side by side */
   sides: 1 | 2;
+  /** the width around a single page: the strip of the facing page, and the margin outside the book */
+  peek: number;
+  outer: number;
   /** the paper of one page */
   paper: number;
   tall: number;
@@ -24,9 +27,10 @@ export function geometryOf(room: { width: number; height: number }, size: number
   const sides = room.width >= 900 && room.width > room.height * 1.15 ? 2 : 1;
   const phone = room.width < 600;
   const tall = Math.floor(phone ? room.height : Math.min(room.height - 32, 980));
-  const paper = Math.floor(phone ? room.width : Math.min((room.width - (sides === 2 ? 128 : 48)) / sides, tall * 0.8, 640));
+  const paper = Math.floor(phone ? room.width - 14 : Math.min((room.width - (sides === 2 ? 128 : 48)) / sides, tall * 0.8, 640));
   const edge = phone ? 22 : Math.round(Math.max(28, paper * 0.09));
-  return { sides, paper, tall, width: paper - 2 * edge, height: tall - HEAD - FOOT, edge, size };
+  const outer = phone ? 0 : 16;
+  return { sides, peek: room.width - paper - outer, outer, paper, tall, width: paper - 2 * edge, height: tall - HEAD - FOOT, edge, size };
 }
 
 export const keyOf = (g: Geometry) => [g.sides, g.width, g.height, g.edge, g.size].join("x");

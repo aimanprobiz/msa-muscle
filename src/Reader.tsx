@@ -4,7 +4,7 @@ import { Colours } from "./Colours";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Settings } from "./store";
-import { copyPages, settle, turnLeaf } from "./turn";
+import { copyPages, settle, turnBound, turnLeaf } from "./turn";
 import { WordCard } from "./WordCard";
 
 interface Props {
@@ -37,9 +37,10 @@ const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { 
             tabIndex={i === (picked < 0 ? 0 : picked) ? 0 : -1}
             aria-pressed={i === picked}
             data-word={i}
-            className={t[4]?.u ? "w unsure" : "w"}
+            className={`w${t[4]?.u ? " unsure" : ""}${tashkil ? "" : " plain"}`}
+            data-plain={tashkil ? undefined : t[1].replace(/[\u064b-\u0652\u0670]/g, "")}
           >
-            {tashkil ? t[2] : t[1].replace(/[\u064b-\u0652\u0670]/g, "")}
+            {t[2]}
           </span>
           {t[4]?.z && printed(t[4].z)}
         </span>
@@ -169,7 +170,7 @@ export function Reader({ book, settings, change, close }: Props) {
   const goal = useRef<Goal>({ page: 0 });
   const place = useRef<Goal>({ page: 0 }); // what the page shows, to find it again after a change of size
   const aimed = useRef<number>(undefined); // the page that the layout asked for, until it is shown
-  const turning = useRef<{ old: HTMLElement; ahead: boolean; wait?: "text" | "page" }>(undefined);
+  const turning = useRef<{ old: HTMLElement; ahead: boolean; right: boolean; one?: boolean; wait?: "text" | "page" }>(undefined);
   const [, tick] = useState(0);
   const { texts, status } = useTexts(book, sections, section);
   const counted = useCounted(book, sections, g, hidden);
@@ -259,6 +260,14 @@ export function Reader({ book, settings, change, close }: Props) {
     return () => { live = false; };
   }, [texts, g, arrange]);
 
+  // Which half of the open book a single page is. Odd pages are on the right, as in the two-page view.
+  const right = (() => {
+    const pagesOf = (i: number) => (i === section && own ? own.pages : (counted?.pages[i] ?? 0));
+    if (!section) return (page - pagesOf(0)) % 2 === 0;
+    const before = sections.slice(1, section).reduce((n, _, j) => n + pagesOf(j + 1), 0);
+    return (before + page) % 2 === 0;
+  })();
+
   // The leaf turns once the new page is in place. In another section that is one drawing after its text appears.
   useLayoutEffect(() => {
     const t = turning.current;
@@ -268,7 +277,8 @@ export function Reader({ book, settings, change, close }: Props) {
       return;
     }
     turning.current = undefined;
-    turnLeaf(stage.current, sheets.current, t.old, t.ahead, sides);
+    if (sides === 2) turnLeaf(stage.current, sheets.current, t.old, t.ahead);
+    else turnBound(stage.current, sheets.current, t.old, { ahead: t.ahead, one: !!t.one, from: t.right, to: right, paper: g!.paper, peek: g!.peek, outer: g!.outer });
   });
   useEffect(() => settle, []);
 
@@ -312,11 +322,11 @@ export function Reader({ book, settings, change, close }: Props) {
 
   // ---------- moving ----------
 
-  function leave(ahead: boolean) {
+  function leave(ahead: boolean, one = false) {
     settle();
     setPicked(undefined);
     setPanel(undefined);
-    if (sheets.current && texts) turning.current = { old: copyPages(sheets.current), ahead };
+    if (sheets.current && texts) turning.current = { old: copyPages(sheets.current), ahead, right, one };
     tick((n) => n + 1);
   }
 
@@ -335,12 +345,12 @@ export function Reader({ book, settings, change, close }: Props) {
     if (section === undefined || !own || turning.current) return;
     const p = page + (ahead ? sides : -sides);
     if (p >= 0 && p < own.pages) {
-      leave(ahead);
+      leave(ahead, true);
       aimed.current = p;
       place.current = { page: p };
       setPage(p);
     } else if (sections[section + (ahead ? 1 : -1)]) {
-      leave(ahead);
+      leave(ahead, true);
       move(section + (ahead ? 1 : -1), ahead ? { page: 0 } : { last: true });
     }
   }
@@ -533,7 +543,7 @@ export function Reader({ book, settings, change, close }: Props) {
 
       <div className="desk" ref={desk}>
         {g && texts && section !== undefined && (
-          <div className={sides === 2 ? "stage two" : "stage"} ref={stage} style={{ width: g.sides * g.paper, height: g.tall }} onPointerDown={down} onPointerUp={up} onPointerCancel={() => (touch.current = undefined)} onClick={click}>
+          <div className={sides === 2 ? "stage two" : `stage bound ${right ? "right" : "left"}`} ref={stage} style={{ width: g.sides * g.paper, height: g.tall, ...(sides === 1 && { left: right ? g.peek : g.outer }) }} onPointerDown={down} onPointerUp={up} onPointerCancel={() => (touch.current = undefined)} onClick={click}>
             <div className="sheets" ref={sheets} lang="ar" dir="rtl">
               <div className="flow" ref={flow} style={{ ...flowStyle(g), transform: `translateX(${page * g.paper}px)` }}>
                 {section === 0 ? (
@@ -563,6 +573,7 @@ export function Reader({ book, settings, change, close }: Props) {
                 </div>
               ))}
             </div>
+            {sides === 1 && <><i className="edges" /><i className="spine" /></>}
           </div>
         )}
         <div className="hidden" ref={hidden} lang="ar" dir="rtl" aria-hidden="true" />
