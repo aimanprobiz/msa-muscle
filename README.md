@@ -1,36 +1,32 @@
-# React + TypeScript + Vite
+# MSA Muscle
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Read Arabic books with every word explained. Works offline once a book is loaded.
 
-## Open the development site on your phone
+- `src/` the app: React and TypeScript. Books, settings and your place are kept in the browser's own storage.
+- `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
+- `e2e/read.mjs` opens the built app in Chrome at phone and computer sizes, online and offline.
 
-Run `npm run dev` on your computer and use the `Network` URL printed by Vite (for example, `http://192.168.1.25:5173`) on your phone while both devices are on the same Wi-Fi. If the page still does not load, allow Node.js or the Vite development server through the computer's firewall on private networks.
+## Run
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```
+npm install
+npm run dev
+npm test
+npm run build && node e2e/read.mjs path/to/book.json
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Prepare a book
+
+```
+pip install -r prepare/requirements.txt
+python prepare/raheeq.fixes.py fixes.json
+python prepare/prepare.py book.txt book.json --db camel_morph_msa_v1.0.db --fixes fixes.json
+```
+
+`camel_morph_msa_v1.0.db` comes from https://github.com/CAMeL-Lab/camel_morph
+(`official_releases/lrec-coling2024_release/databases/camel-morph-msa/`).
+Prepared books are not part of the app or this repository: load them with "Add a book file".
+
+## Credits
+
+Tashkil: CATT (Apache 2.0). Word data: Camel Morph MSA, CAMeL Lab (CC BY 4.0). Font: Scheherazade New (OFL).
