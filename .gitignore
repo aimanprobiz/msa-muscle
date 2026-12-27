@@ -1,0 +1,5 @@
+node_modules
+dist
+*.book.json
+/books
+__pycache__
