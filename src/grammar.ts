@@ -1,4 +1,4 @@
-import type { Entry, Piece } from "./book";
+import type { Entry, Step } from "./book";
 
 /** Names follow the Bayyinah textbook, and `see` points to its chapters. */
 interface Kind {
@@ -64,13 +64,6 @@ export function rootClass(root: string[] | undefined): { ar: string; en: string;
   return undefined;
 }
 
-const WHO: Record<string, string> = {
-  "3ms": "he", "3fs": "she, it", "3md": "both of them", "3fd": "both of them", "3mp": "they", "3fp": "they (women)",
-  "2ms": "you", "2fs": "you (woman)", "2md": "you two", "2fd": "you two", "2ud": "you two", "2mp": "you all", "2fp": "you all (women)",
-  "1us": "I", "1ms": "I", "1fs": "I", "1up": "we", "1mp": "we", "1fp": "we",
-};
-export const whoOf = (e: Entry) => (e.kind === "command" ? undefined : e.who && WHO[e.who]);
-
 const ROLES: Record<string, [ar: string, en: string]> = {
   fail: ["فاعل", "the doer of the verb"],
   "naib-fail": ["نائب فاعل", "stands in for the unnamed doer"],
@@ -80,38 +73,46 @@ const ROLES: Record<string, [ar: string, en: string]> = {
 };
 export const roleOf = (r?: string) => (r ? ROLES[r] : undefined);
 
-export interface Step {
-  ar: string;
-  note: string;
+/** Why a word has no steps, or nothing when it has them. */
+export function noStepsReason(e: Entry): string | undefined {
+  if (e.steps?.length) return undefined;
+  if (e.loan) return "Borrowed from another language, so it has no Arabic root.";
+  if (e.kind === "name") return "A name, so it isn't broken down.";
+  if (e.kind?.startsWith("harf") || ["pronoun", "ism-ishara", "ism-mawsul", "question-word"].includes(e.kind ?? "")) {
+    return "A fixed word. It isn't built from a root.";
+  }
+  return undefined;
 }
 
-const bare = (s: string) => s.replace(/[\u064b-\u0652\u0670\u0640]/g, "");
-const VERBS = ["past", "present", "command"];
+export type Paint = "root" | "changed" | "added";
 
-/** From the root letters to the word on the page, one change at a time. */
-export function buildSteps(e: Entry, word: string): Step[] {
-  if (!e.root?.length || !e.lemma) return [];
-  const steps: Step[] = [{ ar: e.root.join(" "), note: "root" }];
-  const verb = VERBS.includes(e.kind ?? "");
-  const plural = e.kind === "broken-plural";
-  const onWazn = !plural && e.wazn ? `on the pattern ${e.wazn}` : undefined;
-  steps.push({
-    ar: e.lemma,
-    note: verb || e.rebuilt ? ["basic verb, “he did”", onWazn].filter(Boolean).join(", ") : plural ? "singular" : (onWazn ?? "basic word"),
-  });
-  const inflected =
-    e.kind === "past" ? "past" : e.kind === "present" ? "present" : e.kind === "command" ? "command" : undefined;
-  if (plural && e.wazn) steps.push({ ar: e.wazn, note: "pattern of the broken plural" });
-  const attached = [...(e.before ?? []), ...(e.after ?? [])] as Piece[];
-  if (bare(e.lemma) !== bare(word) || e.lemma !== word || attached.length) {
-    const who = whoOf(e);
-    const what = [
-      inflected && `${e.passive ? "passive " : ""}${inflected}${who ? `, “${who}”` : ""}`,
-      !verb && e.num === "d" && "pair",
-      !verb && !plural && e.num === "p" && "plural",
-      attached.length > 0 && `with ${attached.map(([t]) => t).join(" + ")}`,
-    ].filter(Boolean);
-    steps.push({ ar: word, note: what.length ? what.join(", ") : "as it stands in the sentence" });
+const MARK = /[\u064b-\u0652\u0670]/;
+const NO_JOIN = "اأإآدذرزوؤءةى"; // these don't connect to the letter after them
+const ZWJ = "\u200d";
+
+/**
+ * Split a step into coloured runs. A joiner at each cut keeps the letters connected in every browser,
+ * and لا stays whole because the two letters are drawn as one shape.
+ */
+export function paintStep([text, , root, changed]: Step): [string, Paint][] {
+  const letters: string[] = [];
+  for (const c of text) {
+    if (MARK.test(c) && letters.length) letters[letters.length - 1] += c;
+    else letters.push(c);
   }
-  return steps;
+  const runs: [string, Paint][] = [];
+  letters.forEach((l, i) => {
+    let paint: Paint = root.includes(i) ? "root" : changed.includes(i) ? "changed" : "added";
+    const last = runs[runs.length - 1];
+    const before = letters[i - 1]?.[0];
+    if (last && before === "ل" && "اأإآ".includes(l[0])) paint = last[1];
+    if (last?.[1] === paint) {
+      last[0] += l;
+      return;
+    }
+    const joined = before && !NO_JOIN.includes(before) && l[0] !== "ء" && before !== " " && l[0] !== " ";
+    if (joined) last[0] += ZWJ;
+    runs.push([(joined ? ZWJ : "") + l, paint]);
+  });
+  return runs;
 }

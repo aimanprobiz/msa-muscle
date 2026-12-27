@@ -186,7 +186,7 @@ MASDAR.update({"إِ1َا3+َة": 4, "ٱِسْتِ1َا3+َة": 10})
 FORMS["تَ1َ2ّ3"] = 5
 FORMS, MASDAR, ACTIVE, PASSIVE = ({norm(k): v for k, v in d.items()} for d in (FORMS, MASDAR, ACTIVE, PASSIVE))
 PRC = {
-    "wa_conj": ("وَ", "and"), "wa_sub": ("وَ", "while"), "wa_prep": ("وَ", "by (oath)"),
+    "wa_conj": ("وَ", "and"), "wa_sub": ("وَ", "while"), "wa_prep": ("وَ", "and"),
     "fa_conj": ("فَ", "so, then"), "fa_rc": ("فَ", "then"), "fa_sub": ("فَ", "so that"),
     "bi_prep": ("بِ", "with, by, in"), "bi_part": ("بِ", "with, by"),
     "li_prep": ("لِ", "for, to"), "la_prep": ("لَ", "for, to"), "li_jus": ("لِ", "let"),
@@ -220,7 +220,8 @@ def pretty(s):
 
 def wazn(p):
     p = re.sub("-.*$", "", p).translate(str.maketrans("1234", "فعلل"))
-    return pretty(re.sub("ّ(?![\u064e\u064f\u0650])(?=.)", "َّ", p))
+    p = re.sub("ّ(?![\u064e\u064f\u0650])(?=.)", "َّ", p)
+    return tidy(re.sub("([\u064e\u064f\u0650])(ّ?)\\1", r"\1\2", pretty(p)))
 
 
 def lemma_text(lex, pos):
@@ -416,8 +417,11 @@ def role(prev, cur, prev_entry, joined):
     return None
 
 
-def analyse(paras, db, glosses, fixed):
+def analyse(paras, db, glosses, fixed, by_lemma):
+    from chain import Chains
+    chains = Chains(db, sys.modules[__name__])
     words, entries, index, cache = Words(db), [], {}, {}
+    shown = {}
     for p in paras:
         prev = prev_e = None
         for t in p:
@@ -426,9 +430,15 @@ def analyse(paras, db, glosses, fixed):
                 e, a, doubt = words.entry(w)
                 if e and e.get("lemma") in glosses:
                     e["gloss"] = glosses[e["lemma"]]
+                if e and e.get("lemma") in by_lemma:
+                    e.update(by_lemma[e["lemma"]])
                 if w in fixed:
                     e, doubt = {**(e or {}), **fixed[w]}, False
                     e = {k: v for k, v in e.items() if v is not None}
+                if a and not doubt:
+                    shown[w] = fill(w, a["diac"])
+                if e and (steps := chains.steps(e, shown.get(w, w))):
+                    e = {**e, "steps": steps}
                 cache[w] = e, a, doubt
             e, a, doubt = cache[w]
             if e:
@@ -438,8 +448,7 @@ def analyse(paras, db, glosses, fixed):
                     entries.append(e)
                 t["e"] = index[k]
             t["unsure"] = bool(t["unsure"] or doubt)
-            if a and not doubt:
-                t["w"] = fill(w, a["diac"])
+            t["w"] = shown.get(w, w)
             r = role(prev, a, prev_e, not STOP.search(t["pre"]))
             if e and (e["kind"] == "adjective" or any(x[0] in ("وَ", "فَ") for x in e.get("before", []))):
                 r = None
@@ -487,10 +496,10 @@ def main():
         sys.exit("The text file needs a 'title:' line at the top.")
     paras = [p for c in chapters for p in c["paras"]]
     fixes = json.load(open(args.fixes, encoding="utf-8")) if args.fixes else {}
-    for part in ("tashkil", "glosses", "entries"):
+    for part in ("tashkil", "glosses", "entries", "lemmas"):
         fixes[part] = {tidy(k): v for k, v in fixes.get(part, {}).items()}
     add_tashkil(paras, {k: tidy(v) for k, v in fixes["tashkil"].items()})
-    entries = analyse(paras, args.db, {**COMMON, **fixes["glosses"]}, fixes["entries"])
+    entries = analyse(paras, args.db, {**COMMON, **fixes["glosses"]}, fixes["entries"], fixes["lemmas"])
     book = {
         "format": "msa-muscle-book", "version": 1,
         "id": re.sub(r"\W+", "-", meta.get("titleEn", meta["title"])).strip("-").lower(),

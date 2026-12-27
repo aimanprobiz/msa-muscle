@@ -1,5 +1,6 @@
 // Usage: npm run build, then: node e2e/read.mjs book.json [folder for screenshots]
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const [book, shots] = process.argv.slice(2);
@@ -48,6 +49,17 @@ async function visit(name, options) {
   check(`${name}: the arrow key moves to the next word`, (await page.locator('[aria-pressed="true"]').getAttribute("data-word")) === "20");
   await page.keyboard.press("Escape");
   check(`${name}: Escape closes the card`, (await page.locator(".card").count()) === 0);
+  // the first word here built in five or more steps
+  const data = JSON.parse(readFileSync(book, "utf8"));
+  const para = data.chapters[0].paras.findIndex((p) => p.some((t) => data.entries[t[3]]?.steps?.length >= 5));
+  const at = data.chapters[0].paras[para].findIndex((t) => data.entries[t[3]]?.steps?.length >= 5);
+  const rich = page.locator(`[data-para="${para}"] [data-word="${at}"]`);
+  await rich.click();
+  await page.waitForTimeout(600);
+  await shot("steps");
+  const last = page.locator(".steps li").last().locator(".ar").first();
+  check(`${name}: the steps end at the word on the page`, (await last.innerText()).replaceAll("\u200d", "").trim() === (await rich.innerText()).trim());
+  await page.keyboard.press("Escape");
   await page.getByText("Contents and text").click();
   await shot("menu");
   await page.locator(".menu ol button").last().click();

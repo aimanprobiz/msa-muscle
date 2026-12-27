@@ -1,5 +1,9 @@
 import type { Entry, Token } from "./book";
-import { buildSteps, formOf, kindOf, roleOf, rootClass } from "./grammar";
+import { formOf, kindOf, noStepsReason, paintStep, roleOf, rootClass } from "./grammar";
+
+/** Set the Arabic inside an English note in the Arabic font. */
+const withArabic = (note: string) =>
+  note.split(/([\u0621-\u0670]+(?: [\u0621-\u0670]+)*)/).map((t, i) => (i % 2 ? <bdi key={i} lang="ar" className="ar">{t}</bdi> : t));
 
 export function WordCard({ token, entry, close }: { token: Token; entry?: Entry; close: () => void }) {
   const [, , word, , extra] = token;
@@ -7,7 +11,8 @@ export function WordCard({ token, entry, close }: { token: Token; entry?: Entry;
   const form = entry && formOf(entry);
   const type = rootClass(entry?.root);
   const role = roleOf(extra?.r);
-  const steps = entry ? buildSteps(entry, word) : [];
+  const steps = entry?.steps ?? [];
+  const reason = entry && noStepsReason(entry);
   const attached = [...(entry?.before ?? []), ...(entry?.after ?? [])];
   const see = [...new Set([type?.see, form?.see, kind?.see].filter(Boolean))];
 
@@ -23,15 +28,22 @@ export function WordCard({ token, entry, close }: { token: Token; entry?: Entry;
       {!extra?.u && extra?.n && <p className="doubt">The last vowel is uncertain.</p>}
 
       {steps.length > 0 && (
-        <ol className="steps" aria-label="From the root to this word">
-          {steps.map((s, i) => (
-            <li key={i}>
-              <span lang="ar" dir="rtl" className="ar">{s.ar}</span>
-              <span>{s.note}</span>
-            </li>
-          ))}
-        </ol>
+        <section>
+          <h2>From root to word</h2>
+          <ol className="steps">
+            {steps.map((step, i) => (
+              <li key={i}>
+                <span lang="ar" dir="rtl" className="ar">
+                  {i === 0 ? <b className="root">{step[0]}</b> : paintStep(step).map(([t, paint], j) => <span key={j} className={paint}>{t}</span>)}
+                </span>
+                <span>{withArabic(step[1])}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="key"><span className="root">Root letters</span>{steps.some((s) => s[3].length) && <span className="changed">Changed root letter</span>}<span>Added letters</span></p>
+        </section>
       )}
+      {reason && <p className="fixed">{reason}</p>}
 
       <dl>
         {kind && (<><dt>Type</dt><dd><bdi lang="ar" className="ar">{kind.ar}</bdi> {kind.en}</dd></>)}

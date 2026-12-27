@@ -80,7 +80,30 @@ E["مُرَبَّعٍ"] = {"kind": "adjective"}
 E["أَقْدَمِ"] = {"kind": "comparative"}
 # read and found right, although the two models disagreed
 OK = "الْمُبَارَكُفُورِيُّ وَسَلَامٍ الْمَجِيدُ النَّاسَ وَشِبْهُ وَالثَّقَافَةِ وَالدِّيَانَةِ وَالْفُنُونِ هَجَمَاتِهِمَا مَهْبِطًا وَمَرْكَزًا أَفْرِيقِيَّةَ".split()
-E["الْجُمُعَةُ"] = {}
 E["هَجَمَاتِهِمَا"] = {}
+# corrections that hold wherever the word appears
+def by(root=None, **k): return {**({"root": root.split()} if root else {}), **k}
+L = {
+ "رِضْوَان": by("ر ض و"), "قِيمَة": by("ق و م"), "سَيِّد": by(wazn="فَيْعِل"), "سَنَة": by(wazn="فَعَلَة"),
+ "يَنْبُوع": by(wazn="يَفَاعِيل"), "أَثَر": by(wazn="أَفْعَال"), "حَيِي": by("ح ي ي"),
+ "هَجْمَة": by(wazn="فَعْلَة"), "هَجَم": by(wazn="فَعْلَة", lemma="هَجْمَة"),
+ "مَاء": by("م و ه", chain=[["مَوَه", "pattern فَعَل"], ["مَاء", "the weak و becomes ا and the ه becomes ء"]]),
+ "أَوَّل": by(chain=[["أَوْأَل", "pattern أَفْعَل"], ["أَوَّل", "the hamza melts into the و, which doubles"]]),
+ "عَرَبِيّ": by(chain=[["عَرَب", "the word it comes from, pattern فَعَل"], ["عَرَبِيّ", "add يّ to make it an adjective"]]),
+ "خَلْفِيَّة": by(chain=[["خَلْف", "the word it comes from, behind, pattern فَعْل"], ["خَلْفِيَّة", "add يَّة to make a new noun from it"]]),
+ "أَهَمِّيَّة": by(chain=[["أَهْمَم", "more important, pattern أَفْعَل"], ["أَهَمّ", "مضاعف: the two matching letters join"], ["أَهَمِّيَّة", "add يَّة to make a new noun from it"]]),
+ "مُنِير": by(chain=[["أَنْوَرَ", "Form IV: add أَ in front (أَفْعَلَ)"], ["أَنَارَ", "أجوف: the weak middle letter و changes"],
+                     ["مُنْوِر", "اسم فاعل (the doer), pattern مُفْعِل"], ["مُنِير", "أجوف: the weak middle letter و changes"]]),
+ "نَبَوِيّ": by(chain=[["نَبِيّ", "the word it comes from: prophet"], ["نَبَوِيّ", "add يّ to make it an adjective"]]),
+}
+L["مِلْيُون"] = L["جُغْرَافِيّ"] = {"root": [], "wazn": "", "loan": True}
+E["دَوَاعِي"] = {"lemma": "دَاعِيَة"}
+E["لِلْأُمَمِ"] = {"wazn": "فُعَل"}
+E["الْجُمُعَةُ"] = {"lemma": "جُمُعَة", "wazn": "فُعُلَة"}
+E["جَانِبٍ"] = {"kind": "noun", "form": None}
+E["اللَّهُمَّ"] = {"kind": "noun", "chain": [["إِلَٰه", "pattern فِعَال: a god"], ["اللَّه", "with الـ, the hamza drops: God"], ["اللَّهُمَّ", "add مَّ to call on Him: O God"]]}
+for w in ("الْعَرَبِ", "الْعَرَبُ", "الْعَجَمِ"):
+    E[w] = {"lemma": "عَجَم" if "ج" in w else "عَرَب", "wazn": "فَعَل", "num": None, "chain": None}
+E["يَحْيَا"] = {"lemma": "حَيِيَ", "root": ["ح", "ي", "ي"], "chain": [["حَيِيَ", "Form I: only the root letters, with vowels (فَعِلَ)"], ["يَحْيَا", "present tense, “he”"]]}
 def pairs(s): return dict(x.split("=", 1) for l in s.splitlines() for x in l.split(";"))
-json.dump({"tashkil": {**pairs(T), **{w: w for w in OK}}, "glosses": pairs(G), "entries": E}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+json.dump({"tashkil": {**pairs(T), **{w: w for w in OK}}, "glosses": pairs(G), "entries": E, "lemmas": L}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)

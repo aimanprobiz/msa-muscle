@@ -2,6 +2,9 @@
 
 export type Piece = [text: string, meaning: string];
 
+/** One change on the way from the root to the word. Positions count letters without their marks. */
+export type Step = [text: string, note: string, rootLetters: number[], changedLetters: number[]];
+
 export interface Entry {
   gloss?: string;
   root?: string[];
@@ -17,6 +20,9 @@ export interface Entry {
   before?: Piece[];
   after?: Piece[];
   rebuilt?: boolean;
+  /** borrowed from another language */
+  loan?: boolean;
+  steps?: Step[];
 }
 
 export interface Extra {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { parseBook } from "./book";
-import { buildSteps, formOf, kindOf, rootClass } from "./grammar";
+import { kindOf, noStepsReason, paintStep, rootClass } from "./grammar";
 
 test("root types follow the textbook's order", () => {
   const type = (r: string) => rootClass(r.split(" "))?.ar;
@@ -14,16 +14,26 @@ test("root types follow the textbook's order", () => {
   expect(type("ج غ ر ف")).toBeUndefined();
 });
 
-test("a verb goes from root to basic verb to the word on the page", () => {
-  const e = { root: ["ش", "و", "ر"], lemma: "اِسْتَشَارَ", wazn: "اِسْتَفْعَلَ", kind: "present", form: 10, who: "1up", before: [["وَ", "and"]] as [string, string][] };
-  expect(buildSteps(e, "وَنَسْتَشِيرُ").map((s) => s.ar)).toEqual(["ش و ر", "اِسْتَشَارَ", "وَنَسْتَشِيرُ"]);
-  expect(buildSteps(e, "وَنَسْتَشِيرُ")[2].note).toBe("present, “we”, with وَ");
-  expect(formOf(e)?.label).toContain("Form X ");
+const text = (runs: [string, string][]) => runs.map(([t]) => t).join("").replaceAll("\u200d", "");
+
+test("root letters, changed letters and added letters are told apart", () => {
+  const runs = paintStep(["يَسْتَطِيعُ", "", [3, 5], [4]]);
+  expect(runs.map((r) => r[1])).toEqual(["added", "root", "changed", "root"]);
+  expect(text(runs)).toBe("يَسْتَطِيعُ");
 });
 
-test("a broken plural shows its singular and its pattern", () => {
-  const e = { root: ["ق", "ف", "ل"], lemma: "قَافِلَة", wazn: "فَوَاعِل", kind: "broken-plural", num: "p" };
-  expect(buildSteps(e, "قَوَافِلُ").map((s) => s.note)).toEqual(["root", "singular", "pattern of the broken plural", "as it stands in the sentence"]);
+test("cut letters stay joined, except after letters that never join", () => {
+  expect(paintStep(["كَاتِب", "", [0, 2, 3], []])).toEqual([["كَ\u200d", "root"], ["\u200dا", "added"], ["تِب", "root"]]);
+});
+
+test("لا is never cut in two", () => {
+  expect(paintStep(["سَلَام", "", [0, 1, 3], []])).toEqual([["سَلَام", "root"]]);
+});
+
+test("a word without steps says why", () => {
+  expect(noStepsReason({ kind: "harf-jarr" })).toContain("fixed word");
+  expect(noStepsReason({ kind: "adjective", loan: true })).toContain("Borrowed");
+  expect(noStepsReason({ kind: "noun", steps: [["ق و ل", "the root letters", [], []]] })).toBeUndefined();
 });
 
 test("passive verbs point to the passive chapter", () => {
