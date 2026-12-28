@@ -1,4 +1,5 @@
-import type { English } from "./book";
+import type { English, Entry, Token } from "./book";
+import { cut } from "./cut";
 
 /** A place in the text: chapter, paragraph, word. */
 type At = [chapter: number, para: number, word: number];
@@ -19,18 +20,19 @@ interface Source {
   title?: string;
   /** the heading is on this page */
   heading: boolean;
-  /** words in each paragraph */
-  words: number[];
+  paras: Token[][];
+  entries: Entry[];
   english?: English;
 }
 
-/** The English for the words from `first` to `last`. A sentence that runs over the edge of the page is given whole, with dots on that side. */
+/** The English for the words from `first` to `last`. Of a sentence that runs over the edge of the page only the part on this page is given, with dots on that side. */
 export function englishOf(chapters: Source[], first: At, last: At): PageEnglish {
   const out: PageEnglish = { pieces: [], missing: false };
   for (const c of chapters) {
     if (c.heading && c.title) out.pieces.push({ title: c.title });
     if (c.chapter < first[0] || c.chapter > last[0]) continue;
-    c.words.forEach((count, p) => {
+    c.paras.forEach((tokens, p) => {
+      const count = tokens.length;
       const from = c.chapter === first[0] ? (p < first[1] ? count : p === first[1] ? first[2] : 0) : 0;
       const to = c.chapter === last[0] ? (p > last[1] ? -1 : p === last[1] ? last[2] : count - 1) : count - 1;
       if (from > to) return;
@@ -38,9 +40,16 @@ export function englishOf(chapters: Source[], first: At, last: At): PageEnglish 
       if (!all?.length) return void (out.missing = true);
       const text = all.flatMap(([start, t], i) => {
         const end = (all[i + 1]?.[0] ?? count) - 1;
-        return start > to || end < from ? [] : [`${start < from ? "… " : ""}${t}${end > to ? " …" : ""}`];
+        if (start > to || end < from) return [];
+        if (start >= from && end <= to) return [t];
+        const words = t.split(" ");
+        const sentence = tokens.slice(start, end + 1);
+        // the next page starts at the same place, so nothing is said twice or left out
+        const [a, b] = [cut(sentence, c.entries, words, from - start), cut(sentence, c.entries, words, to + 1 - start)];
+        const ended = (w: string) => /[.?!][”’)]*$/.test(w);
+        return a < b ? [`${a && !ended(words[a - 1]) ? "… " : ""}${words.slice(a, b).join(" ")}${b < words.length && !ended(words[b - 1]) ? " …" : ""}`] : [];
       });
-      out.pieces.push({ text: text.join(" ") });
+      if (text.length) out.pieces.push({ text: text.join(" ") });
     });
   }
   return out;

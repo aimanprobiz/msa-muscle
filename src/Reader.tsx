@@ -458,7 +458,7 @@ export function Reader({ book, settings, change, close }: Props) {
     const words = [...flow.current!.querySelectorAll<HTMLElement>("[data-word]")].filter((w) => pageOf(w, flow.current!, g!) === page + side);
     const [first, last] = [spotOf(words[0]), spotOf(words[words.length - 1])];
     const heading = (c: number) => own.heads[c - sections[section].from] === page + side;
-    const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn, heading: heading(t.chapter), words: t.paras.map((p) => p.length), english: t.english }));
+    const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn, heading: heading(t.chapter), paras: t.paras, entries: t.entries, english: t.english }));
     setGlobe({ side, english: englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]) });
   }
   // the pages are cut differently now
