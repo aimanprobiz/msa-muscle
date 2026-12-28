@@ -22,7 +22,7 @@ await run(4182, async ({ app, browser, check, name, options }) => {
   await add(scan);
   await page.getByRole("alert").waitFor();
   check(`${name}: a scan is explained`, (await page.getByRole("alert").innerText()).includes("scan"));
-  await page.getByText("Back to your books").click();
+  await page.getByText("Back to Home").click();
 
   let t = Date.now();
   await add(pdf);
@@ -66,12 +66,13 @@ await run(4182, async ({ app, browser, check, name, options }) => {
   await page.reload();
   await page.locator("[data-word]").first().waitFor();
   check(`${name}: reopens offline`, true);
-  await page.getByRole("button", { name: "Books", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await add(pdf);
   await start.waitFor({ timeout: 60000 });
   await page.waitForTimeout(500);
   check(`${name}: a PDF can be added offline`, await page.locator("canvas").isVisible());
   await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByText("Paste a text").click();
   await page.locator("textarea").fill("قرأ الطالب الكتاب الجديد في البيت.");
   await start.click();
@@ -80,13 +81,13 @@ await run(4182, async ({ app, browser, check, name, options }) => {
   await page.locator(".contents .toc button").first().click();
   await page.locator("[data-word]").first().waitFor({ timeout: 60000 });
   check(`${name}: pasted text works offline`, true, await page.locator('[data-para="0"]').innerText());
-  await page.getByRole("button", { name: "Books", exact: true }).click();
-  await page.locator(".covers > li").nth(1).waitFor();
-  check(`${name}: two books on the shelf`, (await page.locator(".covers > li").count()) === 2);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator(".books > li").nth(1).waitFor();
+  check(`${name}: two books on the shelf`, (await page.locator(".books > li").count()) === 2);
   await shot("books");
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: /^Remove/ }).first().click();
-  await page.waitForFunction(() => document.querySelectorAll(".covers > li").length === 1);
+  await page.getByRole("button", { name: /^Options for/ }).first().click();
+  await page.getByRole("button", { name: "Remove from this device" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".books > li").length === 1);
   const own = await page.evaluate(() => new Promise((ok) => {
     const open = indexedDB.open("msa-muscle-2");
     open.onsuccess = () => (open.result.transaction("kv").objectStore("kv").getAllKeys().onsuccess = (e) => ok(e.target.result.filter((k) => k.startsWith("part:")).map((k) => k.split(":")[1])));

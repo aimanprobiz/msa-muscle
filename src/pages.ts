@@ -24,6 +24,12 @@ export const FOOT = 40;
 
 /** Two pages side by side where they fit, like an open book. */
 export function geometryOf(room: { width: number; height: number }, size: number): Geometry {
+  if (room.height < 420 && room.width >= 560) {
+    // a phone on its side: the open book takes the whole height
+    const paper = Math.floor(Math.min((room.width - 24) / 2, 560));
+    const [tall, edge] = [Math.floor(room.height), 28];
+    return { sides: 2, peek: 0, outer: 0, paper, tall, width: paper - 2 * edge, height: tall - HEAD - FOOT, edge, size };
+  }
   const sides = room.width >= 900 && room.width > room.height * 1.15 ? 2 : 1;
   const phone = room.width < 600;
   const tall = Math.floor(phone ? room.height : Math.min(room.height - 32, 980));

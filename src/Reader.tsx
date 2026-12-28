@@ -1,10 +1,13 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mainOf, type Book, type English, type Entry, type Token } from "./book";
-import { Colours } from "./Colours";
+import { Star } from "./Cover";
 import { englishOf, type PageEnglish } from "./english";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
+import { TextSize, THEMES } from "./Settings";
 import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Settings } from "./store";
+import { TashkilTool } from "./Tools";
+import { Choice, Icon } from "./ui";
 import { WordCard } from "./WordCard";
 
 interface Props {
@@ -358,6 +361,12 @@ export function Reader({ book, settings, change, close }: Props) {
     move(s, { page: n });
   }
 
+  function show(which: "contents" | "text") {
+    setPicked(undefined);
+    setGlobe(undefined);
+    setPanel(panel === which ? undefined : which);
+  }
+
   function pick(s: Spot | undefined) {
     setGlobe(undefined);
     setPanel(undefined);
@@ -515,32 +524,32 @@ export function Reader({ book, settings, change, close }: Props) {
   return (
     <div className="reader">
       <header>
-        <button className="quiet" onClick={close}>Books</button>
-        <button className="quiet" aria-expanded={panel === "contents"} onClick={() => { setPicked(undefined); setPanel(panel === "contents" ? undefined : "contents"); }}>Contents</button>
-        <button className="switch" role="switch" aria-checked={settings.tashkil} onClick={() => change({ tashkil: !settings.tashkil })}>
-          <span>Tashkil</span>
-          <i aria-hidden="true" />
-        </button>
-        <button className="quiet" aria-expanded={panel === "text"} onClick={() => { setPicked(undefined); setPanel(panel === "text" ? undefined : "text"); }}>Text</button>
+        <button className="tool" onClick={close}><Icon name="back" /><span>Home</span></button>
+        <bdi className="ar name" lang="ar">{book.title}</bdi>
+        <div role="toolbar" aria-label="Reading tools">
+          <button className="tool" aria-expanded={panel === "contents"} onClick={() => show("contents")}><Icon name="contents" /><span>Contents</span></button>
+          {translated >= 0 && <button className="tool globe" aria-pressed={!!globe} disabled={!section} onClick={() => toggleGlobe(globe?.side ?? 0)}><Icon name="globe" /><span>English</span></button>}
+          <TashkilTool on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
+          <button className="tool" aria-expanded={panel === "text"} onClick={() => show("text")}><Icon name="text" /><span>Text</span></button>
+        </div>
       </header>
 
+      {panel && <div className="scrim" onClick={() => setPanel(undefined)} />}
       {panel === "contents" && (
         <nav className="menu contents" aria-label="Contents">
-          <div className="row">
-            <button disabled={next === undefined} onClick={() => toChapter(next!)}>Next chapter</button>
-            <button disabled={previous === undefined} onClick={() => toChapter(previous!)}>Previous chapter</button>
-          </div>
+          <div className="head"><h2>Contents</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
           <Toc book={book} current={chapter} startOf={startOf} open={toChapter} smaller />
+          <div className="ends">
+            <button className="line" disabled={next === undefined} onClick={() => toChapter(next!)}><Icon name="back" />Next chapter</button>
+            <button className="line" disabled={previous === undefined} onClick={() => toChapter(previous!)}>Previous chapter<Icon name="back" /></button>
+          </div>
         </nav>
       )}
       {panel === "text" && (
         <div className="menu" role="group" aria-label="Text settings">
-          <div className="row">
-            <span>Text size</span>
-            <button aria-label="Smaller text" disabled={settings.size <= 22} onClick={() => change({ size: settings.size - 2 })}>−</button>
-            <button aria-label="Larger text" disabled={settings.size >= 46} onClick={() => change({ size: settings.size + 2 })}>+</button>
-          </div>
-          <Colours settings={settings} change={change} />
+          <div className="head"><h2>Text</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
+          <TextSize settings={settings} change={change} />
+          <Choice name="theme" legend="Colours" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
           {(book.source || book.credits) && (
             <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
           )}
@@ -582,6 +591,11 @@ export function Reader({ book, settings, change, close }: Props) {
             {globe && (
               // beside its page where two are open, and otherwise in its place
               <aside className="english" lang="en" aria-label="This page in English" style={{ width: g.paper, left: sides === 2 && globe.side === 1 ? g.paper : 0, paddingInline: g.edge }}>
+                {sides === 2 && (
+                  <div className="pair" role="group" aria-label="Which page">
+                    {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={globe.side === 1 - i} onClick={() => globe.side !== 1 - i && toggleGlobe(1 - i)}>{name}</button>)}
+                  </div>
+                )}
                 {globe.english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
                 {globe.english.missing && (
                   <p className="note">{globe.english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
@@ -589,9 +603,6 @@ export function Reader({ book, settings, change, close }: Props) {
                 {globe.english.pieces.length > 0 && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
               </aside>
             )}
-            {translated >= 0 && section > 0 && Array.from({ length: sides }, (_, i) => (
-              <button key={i} className="globe" style={i ? { left: g.edge - 12 } : { right: g.edge - 12 }} aria-pressed={globe?.side === i} aria-label={sides === 2 ? `English of the ${i ? "left" : "right"} page` : "English of this page"} onClick={() => toggleGlobe(i)}><Globe /></button>
-            ))}
             {sides === 1 && <><i className="edges" /><i className="spine" /></>}
           </div>
         )}
@@ -599,28 +610,24 @@ export function Reader({ book, settings, change, close }: Props) {
       </div>
 
       <footer className="pager">
-        <button className="arrow" aria-label="Next page" disabled={atEnd} onClick={() => turn(true)}><Arrow /></button>
+        <button className="arrow" aria-label="Next page" disabled={atEnd} onClick={() => turn(true)}><Icon name="back" /></button>
         <div>
           <input
-            type="range" dir="rtl" aria-label="Page" min={0} max={Math.max(1, (all ?? 1) - 1)} step={1} value={shown} disabled={all === undefined}
+            type="range" dir="rtl" style={{ "--at": shown / Math.max(1, (all ?? 1) - 1) } as React.CSSProperties} aria-label="Page" min={0} max={Math.max(1, (all ?? 1) - 1)} step={1} value={shown} disabled={all === undefined}
             onChange={(e) => { const n = Number(e.target.value); setSlide(n - (n % sides)); }}
             onPointerUp={drop} onKeyUp={drop} onBlur={drop}
           />
           <p role="status">{label}</p>
         </div>
-        <button className="arrow back" aria-label="Previous page" disabled={!value} onClick={() => turn(false)}><Arrow /></button>
+        <button className="arrow back" aria-label="Previous page" disabled={!value} onClick={() => turn(false)}><Icon name="back" /></button>
       </footer>
 
       {picked && token && spot && (
-        <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} />
+        <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} settings={settings} change={change} />
       )}
     </div>
   );
 }
-
-const Arrow = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-
-const Globe = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="8.5" /><ellipse cx="12" cy="12" rx="3.8" ry="8.5" /><path d="M3.5 12h17M4.8 7.8h14.4M4.8 16.2h14.4" /></g></svg>;
 
 interface TocProps {
   book: Book;
@@ -673,10 +680,3 @@ function Front(props: TocProps) {
     </>
   );
 }
-
-/** The eight-pointed star of old bindings and chapter openings. */
-export const Star = () => (
-  <svg className="star" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
-    <g fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="11" y="11" width="26" height="26" /><rect x="11" y="11" width="26" height="26" transform="rotate(45 24 24)" /><circle cx="24" cy="24" r="6" /></g>
-  </svg>
-);

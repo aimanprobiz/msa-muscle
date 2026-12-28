@@ -23,7 +23,7 @@ await start(4185, async ({ app, browser, check, name, options }) => {
   const opened = () => page.locator(".pager input:not(:disabled)").waitFor({ timeout: 120000 });
 
   await page.goto(app);
-  await button("Paste a text").waitFor();
+  await page.getByText("Paste a text").waitFor();
   await add(file);
   check(`${name}: the English without its book is refused`, (await alert()).includes("Add the book file first"));
   await add(book);
@@ -36,7 +36,7 @@ await start(4185, async ({ app, browser, check, name, options }) => {
   await still(page);
   const before = await onPage(page);
 
-  await button("Books").click();
+  await button("Home").click();
   const wrong = structuredClone(file);
   wrong.chapters[0].words[0]++;
   await add(wrong);

@@ -12,6 +12,8 @@ export interface Place {
   /** what the page was called, for the shelf */
   page?: number;
   of?: number;
+  /** when you last read here */
+  at?: number;
 }
 
 export interface Settings {
@@ -20,9 +22,11 @@ export interface Settings {
   theme: "auto" | "light" | "dark";
   /** what a review card shows first */
   front: "word" | "sentence";
+  /** word details show how the word is built, not only its meaning */
+  deep: boolean;
 }
 
-export const defaults: Settings = { tashkil: true, size: 30, theme: "auto", front: "word" };
+export const defaults: Settings = { tashkil: true, size: 30, theme: "auto", front: "word", deep: false };
 
 let opening: Promise<IDBDatabase> | undefined;
 
@@ -104,7 +108,7 @@ const put = (key: string, value: unknown) => run("kv", "readwrite", (s) => s.put
 export const loadSettings = async (): Promise<Settings> => ({ ...defaults, ...(await get<Settings>("settings")) });
 export const saveSettings = (s: Settings) => put("settings", s);
 export const loadPlace = (book: string) => get<Place>(`place:${book}`);
-export const savePlace = (book: string, p: Place) => put(`place:${book}`, p);
+export const savePlace = (book: string, p: Place) => put(`place:${book}`, { ...p, at: Date.now() });
 export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
 export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);
 export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));

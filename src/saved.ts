@@ -77,6 +77,10 @@ export function graded(w: Saved, grade: Grade, day: number, now = Date.now()): S
   return { ...w, interval, due: day + interval, ease: lapse ? Math.max(1.3, w.ease - 0.15) : w.ease, updated: now, log: [...w.log, [day, grade]] };
 }
 
+export type Level = "new" | "learning" | "known";
+/** Not reviewed yet, on its way, or known for three weeks and more. */
+export const levelOf = (w: Saved): Level => (!w.log.length ? "new" : w.interval >= 21 ? "known" : "learning");
+
 /** The words to review, the longest waiting first. */
 export const dueWords = (words: Saved[], day: number) => words.filter((w) => !w.gone && w.due <= day).sort((a, b) => a.due - b.due || a.added - b.added);
 

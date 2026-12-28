@@ -1,3 +1,4 @@
+import "@fontsource-variable/figtree";
 import "@fontsource/scheherazade-new/arabic-400.css";
 import "@fontsource/scheherazade-new/arabic-700.css";
 import "./style.css";

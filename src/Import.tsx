@@ -103,7 +103,7 @@ export function Import({ file, close, done }: Props) {
       <main className="screen">
         <h1>{file?.name}</h1>
         {error ? <p role="alert" className="error">{error}</p> : <p className="lead" role="status">{step}</p>}
-        <button className="line" onClick={close}>{error ? "Back to your books" : "Cancel"}</button>
+        <button className="line" onClick={close}>{error ? "Back to Home" : "Cancel"}</button>
       </main>
     );
   }
@@ -112,7 +112,7 @@ export function Import({ file, close, done }: Props) {
   return (
     <main className="import">
       <div className="bar">
-        <button className="quiet" onClick={close}>Cancel</button>
+        <button className="line" onClick={close}>Cancel</button>
         <button className="main" onClick={start} disabled={saving || !words}>Start reading</button>
       </div>
       <h1>{pdf ? "Check the text" : "Paste a text"}</h1>

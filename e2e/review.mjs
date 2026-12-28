@@ -21,15 +21,15 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await page.getByText("Add a book file").waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
-  await shot("home");
+  await shot("welcome");
   await tab("Review");
   check(`${name}: review explains itself when empty`, await page.getByText("You haven't saved any words yet").waitFor().then(() => true));
   await shot("review-empty");
-  await tab("Books");
+  await tab("Home");
 
   await page.setInputFiles("input[accept*=json]", "e2e/book.json");
   await page.locator(".title-page").waitFor();
-  await page.getByRole("button", { name: "Contents" }).click();
+  await button("Contents").click();
   await page.locator(".contents .toc button:not(.more)").first().click();
   await still(page);
   const words = (await onPage(page)).filter((w) => w.startsWith("0,1,"));
@@ -93,15 +93,18 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   check(`${name}: the end says when the next word comes`, await page.getByText("comes back tomorrow").isVisible());
   await shot("review-done");
 
-  await tab("Words");
+  await tab("Settings");
+  await shot("settings");
   const [file] = await Promise.all([page.waitForEvent("download"), button("Save a backup").click()]);
   const path = await file.path();
   const other = await browser.newContext(options);
   const page2 = await other.newPage();
-  await page2.goto(`${app}#/words`);
+  await page2.goto(`${app}#/settings`);
   await page2.getByText("Restore a backup").waitFor();
   await page2.setInputFiles("input[type=file]", path);
   await page2.getByText("3 words restored").waitFor();
+  await page2.getByRole("link", { name: "Words" }).click();
+  await page2.locator(".words > li").first().waitFor();
   check(`${name}: a backup brings the words to another device`, (await page2.locator(".words > li").count()) === 3);
   await other.close();
 
@@ -121,15 +124,15 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await shot("review-sentence-answer");
   check(`${name}: review works offline after three days`, await page.locator(".answer .gloss").isVisible());
   await page.getByRole("button", { name: "Stop" }).click();
-  await tab("Books");
-  await page.locator(".cover").click();
+  await tab("Home");
+  await button("Continue reading").click();
   await word(1).waitFor();
   check(`${name}: the book opens offline at the same page`, true);
   check(`${name}: no errors`, errors.length === 0, errors.join(" | "));
   await ctx.close();
 
   async function tabFromBook() {
-    await page.getByRole("button", { name: "Books" }).click();
+    await button("Home").click();
     await tab("Words");
   }
 });

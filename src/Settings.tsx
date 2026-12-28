@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { backupOf, parseBackup, restore, useWords } from "./saved";
+import type { Settings } from "./store";
+import { Choice, Icon, Switch } from "./ui";
+
+interface Change {
+  settings: Settings;
+  change: (patch: Partial<Settings>) => void;
+}
+
+export const THEMES = [["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]] as const;
+export const FRONTS = [["word", "On its own"], ["sentence", "In its sentence"]] as const;
+
+export function TextSize({ settings, change }: Change) {
+  return (
+    <div className="row">
+      <span>Text size</span>
+      <div className="stepper">
+        <button aria-label="Smaller text" disabled={settings.size <= 22} onClick={() => change({ size: settings.size - 2 })}>A−</button>
+        <button aria-label="Larger text" disabled={settings.size >= 46} onClick={() => change({ size: settings.size + 2 })}>A+</button>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsScreen({ settings, change }: Change) {
+  return (
+    <main className="screen">
+      <h1>Settings</h1>
+      <section className="panel">
+        <h2>Reading</h2>
+        <p className="ar sample" lang="ar" dir="rtl" style={{ fontSize: settings.size }}>{settings.tashkil ? "طَلَبُ الْعِلْمِ فَرِيضَةٌ" : "طلب العلم فريضة"}</p>
+        <TextSize settings={settings} change={change} />
+        <Switch label="Tashkil" on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
+        <Choice name="theme" legend="Colours" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
+      </section>
+      <section className="panel">
+        <h2>Review</h2>
+        <Choice name="front" legend="Show each word" options={FRONTS} value={settings.front} set={(front) => change({ front })} />
+      </section>
+      <Backup />
+    </main>
+  );
+}
+
+function Backup() {
+  const words = useWords();
+  const [note, setNote] = useState<{ text: string; bad?: boolean }>();
+
+  function save() {
+    const url = URL.createObjectURL(new Blob([backupOf(words)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `msa-muscle-words-${new Date().toLocaleDateString("en-CA")}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  async function bring(file: File) {
+    try {
+      const n = await restore(parseBackup(await file.text()));
+      setNote({ text: n ? `${n} ${n === 1 ? "word" : "words"} restored.` : "All the words in this backup are already here." });
+    } catch (e) {
+      setNote({ text: e instanceof Error ? e.message : "The words couldn't be saved on this device.", bad: true });
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Your saved words</h2>
+      <p className="soft">They are kept only on this device. Save a backup file to keep them safe or to move them to another device.</p>
+      <div className="adds">
+        <button className="line" disabled={!words.some((w) => !w.gone)} onClick={save}><Icon name="save" />Save a backup</button>
+        <label className="line">
+          <Icon name="restore" />Restore a backup
+          <input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void bring(f); }} />
+        </label>
+      </div>
+      {note && <p role={note.bad ? "alert" : "status"} className={note.bad ? "error" : undefined}>{note.text}</p>}
+    </section>
+  );
+}

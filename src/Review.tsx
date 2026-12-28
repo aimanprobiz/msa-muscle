@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Token } from "./book";
-import { dueWords, graded, keep, nextInterval, useWords, type Grade } from "./saved";
+import { dueWords, graded, keep, levelOf, nextInterval, useWords, type Level, type Saved, type Grade } from "./saved";
+import { FRONTS } from "./Settings";
 import type { Settings } from "./store";
+import { Bar, Choice, Icon } from "./ui";
+import { TashkilTool } from "./Tools";
 import { WordDetails } from "./WordCard";
 
 const ROUND = 20;
@@ -87,19 +90,30 @@ export function Review({ day, settings, change }: Props) {
     return (
       <main className="screen">
         <h1>{finished && !due.length ? "Done for today" : "Review"}</h1>
-        {finished && <p className="lead">You reviewed {count(round.done, "word")}.</p>}
+        {finished && <p className="lead">You reviewed {count(round.done, "word")}. Well done.</p>}
         {!kept.length ? (
-          <p className="lead">You haven't saved any words yet. While you read, tap a word and then tap Save. It will come back here a little later each time you know it.</p>
+          <section className="panel empty">
+            <Icon name="review" />
+            <p>You haven't saved any words yet.</p>
+            <p className="soft">While you read, tap a word and then tap Save. It will come back here a little later each time you know it.</p>
+            <a className="main" href="#/">Go to your book</a>
+          </section>
         ) : due.length ? (
-          <>
-            <p className="lead">{count(due.length, "word")} {due.length === 1 ? "is" : "are"} {finished ? "still " : ""}ready to review.</p>
-            <Front settings={settings} change={change} />
+          <section className="panel ready">
+            <p className="big">{due.length}</p>
+            <p>{count(due.length, "word")} {due.length === 1 ? "is" : "are"} {finished ? "still " : ""}ready to review.</p>
+            <Choice name="front" legend="Show each word" options={FRONTS} value={settings.front} set={(front) => change({ front })} />
             <button className="main" onClick={begin}>{finished ? "Review more" : "Start"}</button>
             <p className="keys soft">On a keyboard, Space shows the answer, and 1, 2 and 3 stand for Forgot, Hard and Knew it.</p>
-          </>
+          </section>
         ) : (
-          <p className="lead">Nothing else is due. The next word comes back {inDays(next)}.</p>
+          <section className="panel empty">
+            <Icon name="review" />
+            <p>Nothing else is due.</p>
+            <p className="soft">The next word comes back {inDays(next)}.</p>
+          </section>
         )}
+        {kept.length > 0 && <Progress words={kept} />}
       </main>
     );
   }
@@ -108,31 +122,31 @@ export function Review({ day, settings, change }: Props) {
   return (
     <main className="screen review">
       <div className="bar">
-        <button className="quiet" onClick={() => setRound(undefined)}>Stop</button>
-        <span className="soft" role="status">{count(round.ids.length, "word")} left</span>
-        <button className="switch" role="switch" aria-checked={settings.tashkil} onClick={() => change({ tashkil: !settings.tashkil })}>
-          <span>Tashkil</span>
-          <i aria-hidden="true" />
-        </button>
+        <button className="icon-only" aria-label="Stop" onClick={() => setRound(undefined)}><Icon name="close" /></button>
+        <Bar share={round.done / (round.done + round.ids.length)} label="How far you are" />
+        <span className="soft" role="status">{round.ids.length} left</span>
+        <TashkilTool on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
       </div>
-      <div className="face">
-        {inside && !open && <Sentence tokens={w.sentence} hit={w.hit} tashkil={settings.tashkil} />}
-        {(!inside || open) && <strong lang="ar" dir="rtl" className="ar">{open || settings.tashkil ? w.token[2] : w.token[1]}</strong>}
-      </div>
-      {open && (
-        <div className="answer" ref={answer} tabIndex={-1} aria-label="Answer">
-          <WordDetails token={w.token} entry={w.entry} here={false} />
-          <Sentence tokens={w.sentence} hit={w.hit} tashkil />
-          <p className="soft from">From <bdi>{w.book}</bdi></p>
+      <div className="flash">
+        <div className="face">
+          {inside && !open && <Sentence tokens={w.sentence} hit={w.hit} tashkil={settings.tashkil} />}
+          {(!inside || open) && <strong lang="ar" dir="rtl" className="ar">{open || settings.tashkil ? w.token[2] : w.token[1]}</strong>}
         </div>
-      )}
+        {open && (
+          <div className="answer" ref={answer} tabIndex={-1} aria-label="Answer">
+            <WordDetails token={w.token} entry={w.entry} here={false} settings={settings} change={change} />
+            <Sentence tokens={w.sentence} hit={w.hit} tashkil />
+            <p className="soft from">From <bdi>{w.book}</bdi></p>
+          </div>
+        )}
+      </div>
       <div className="grades">
         {failed && <p role="alert" className="error">Your answer couldn't be saved on this device. Try again.</p>}
         {!open ? (
           <button className="main" onClick={() => setOpen(true)}>Show answer</button>
         ) : (
           GRADES.map(([g, name]) => (
-            <button key={g} className="line" onClick={() => void grade(g)}>
+            <button key={g} className={`grade ${g}`} onClick={() => void grade(g)}>
               {name}
               <small>{g === "forgot" ? "again today" : inDays(nextInterval(w, g, day))}</small>
             </button>
@@ -143,17 +157,20 @@ export function Review({ day, settings, change }: Props) {
   );
 }
 
-function Front({ settings, change }: Pick<Props, "settings" | "change">) {
+const LEVELS: [Level, string][] = [["new", "New"], ["learning", "Learning"], ["known", "Known"]];
+export const levelName = (l: Level) => LEVELS.find(([x]) => x === l)![1];
+
+/** How many of the saved words are new, on their way, and known. */
+function Progress({ words }: { words: Saved[] }) {
+  const parts = LEVELS.map(([l, name]) => [l, name, words.filter((w) => levelOf(w) === l).length] as const);
   return (
-    <fieldset className="choice">
-      <legend>Show each word</legend>
-      {([["word", "On its own"], ["sentence", "In its sentence"]] as const).map(([v, name]) => (
-        <label key={v}>
-          <input type="radio" name="front" checked={settings.front === v} onChange={() => change({ front: v })} />
-          <span>{name}</span>
-        </label>
-      ))}
-    </fieldset>
+    <section className="panel">
+      <h2>Your progress</h2>
+      <div className="levels" aria-hidden="true">{parts.map(([l, , n]) => n > 0 && <i key={l} className={l} style={{ flexGrow: n }} />)}</div>
+      <ul className="legend">
+        {parts.map(([l, name, n]) => <li key={l}><i className={`dot ${l}`} aria-hidden="true" /><b>{n}</b> {name}</li>)}
+      </ul>
+      <p className="soft small">A word counts as known when it stays away for three weeks or more.</p>
+    </section>
   );
 }
-

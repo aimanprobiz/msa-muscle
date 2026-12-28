@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Book } from "./book";
+import { Home } from "./Home";
 import { Import } from "./Import";
 import { prepareBook } from "./prep/desk";
 import { Reader } from "./Reader";
 import { Review } from "./Review";
 import { dueWords, loadWords, today, useWords } from "./saved";
-import { Shelf } from "./Shelf";
+import { SettingsScreen } from "./Settings";
 import { clearOld, defaults, listBooks, loadSettings, saveSettings, type Settings } from "./store";
+import { Icon } from "./ui";
 import { Words } from "./Words";
 
-const TABS = [["", "Books"], ["review", "Review"], ["words", "Words"]] as const;
+const TABS = [["", "Home", "home"], ["review", "Review", "review"], ["words", "Words", "words"], ["settings", "Settings", "settings"]] as const;
 
 /** The screen is in the address, so the back button of the phone or browser works. */
 function useRoute(): [screen: string, id: string] {
@@ -62,6 +64,10 @@ export function App() {
     const root = document.documentElement;
     if (settings.theme === "auto") delete root.dataset.theme;
     else root.dataset.theme = settings.theme;
+    // the bar of the phone or browser follows the colours of the app
+    for (const m of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) {
+      m.content = (settings.theme === "auto" ? m.media.includes("dark") : settings.theme === "dark") ? "#101614" : "#f4f6f4";
+    }
   }, [settings.theme]);
 
   const change = useCallback((patch: Partial<Settings>) => {
@@ -101,9 +107,11 @@ export function App() {
   return (
     <div className="home">
       <nav className="tabs" aria-label="Main">
-        {TABS.map(([to, name]) => (
+        <p className="brand" aria-hidden="true"><img src="/icon.svg" alt="" width="32" height="32" />MSA Muscle</p>
+        {TABS.map(([to, name, icon]) => (
           <a key={to} href={`#/${to}`} aria-current={screen === to ? "page" : undefined}>
-            {name}
+            <Icon name={icon} />
+            <span>{name}</span>
             {to === "review" && due > 0 && <b><span className="sr">, </span>{due}<span className="sr"> ready</span></b>}
           </a>
         ))}
@@ -112,9 +120,11 @@ export function App() {
       {screen === "review" ? (
         <Review day={day} settings={settings} change={change} />
       ) : screen === "words" ? (
-        <Words day={day} />
+        <Words day={day} settings={settings} change={change} />
+      ) : screen === "settings" ? (
+        <SettingsScreen settings={settings} change={change} />
       ) : (
-        <Shelf books={books} settings={settings} change={change} refresh={refresh} open={(b) => go(`read/${b}`)} bring={(file) => { setAdding({ file }); go("add"); }} />
+        <Home books={books} due={due} refresh={refresh} open={(b) => go(`read/${b}`)} bring={(file) => { setAdding({ file }); go("add"); }} />
       )}
     </div>
   );

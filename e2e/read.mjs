@@ -19,7 +19,7 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
   await page.goto(app);
-  await button("Paste a text").waitFor();
+  await page.getByText("Paste a text").waitFor();
   await shot("shelf");
   await page.setInputFiles("input[accept*=json]", { name: "x.json", mimeType: "application/json", buffer: Buffer.from("no") });
   check(`${name}: a wrong file is refused`, await page.getByRole("alert").innerText().then((t) => t.includes("prepared book")));
@@ -130,9 +130,11 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   const rich = words.find((at) => { const [c, p, w] = at.split(",").map(Number); return data.entries[data.chapters[c].paras[p][w][3]]?.steps?.length >= 4; });
   if (rich) {
     await tap(page, rich);
+    check(`${name}: a card starts with the meaning and the root`, (await page.locator(".steps").count()) === 0 && (await page.locator(".card .gloss, .card .rooted").count()) === 2);
+    await page.locator(".deeper").click();
     const end = page.locator(".steps li").last().locator(".ar").first();
     check(`${name}: the steps end at the word on the page`, (await end.innerText()).replaceAll("\u200d", "").trim() === (await wordAt(page, rich).innerText()).trim());
-    check(`${name}: the root has a meaning`, (await page.locator(".steps .means").first().innerText()).length > 2, await page.locator(".steps .means").first().innerText());
+    check(`${name}: the root has a meaning`, (await page.locator(".rooted .means").innerText()).length > 2, await page.locator(".rooted .means").innerText());
     await page.keyboard.press("Escape");
   }
   check(`${name}: nothing scrolls sideways`, await wide());
@@ -146,8 +148,13 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     await shot("english");
     await globes.first().click();
     check(`${name}: the globe closes it again`, (await english.count()) === 0);
-    await globes.last().click();
+    await globes.first().click();
     await english.waitFor();
+    if (name === "computer") {
+      const right = await english.innerText();
+      await button("Left page").click();
+      check(`${name}: the other page can be read in English too`, (await english.innerText()) !== right);
+    }
     await shot("english-last");
     await page.keyboard.press("PageDown");
     await still(page);
@@ -179,10 +186,10 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   check(`${name}: word cards work offline`, await page.locator(".card").isVisible());
   check(`${name}: the Arabic font loads offline`, await page.evaluate(() => document.fonts.check('30px "Scheherazade New"', "ق")));
   await page.keyboard.press("Escape");
-  await button("Books").click();
+  await button("Home").click();
   await page.getByText(/^Page \d+ of \d+$/).waitFor();
-  check(`${name}: the shelf shows the page`, true, await page.getByText(/^Page \d+ of \d+$/).innerText());
-  await shot("books");
+  check(`${name}: the home screen shows the page`, true, await page.getByText(/^Page \d+ of \d+$/).innerText());
+  await shot("home");
   check(`${name}: no errors`, errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
