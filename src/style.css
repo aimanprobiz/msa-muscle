@@ -352,6 +352,11 @@ p.where .ar { font-size: 1.1875rem; overflow: hidden; text-overflow: ellipsis; }
 .top strong { font-size: 2.5rem; line-height: 1.6; font-weight: 400; }
 .top .icon-only { margin-left: -0.6rem; }
 .gloss { font-size: 1.375rem; line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
+.listen { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.listen button { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 0.85rem 0 0.7rem; border-radius: 22px; background: var(--field); font-size: 0.9375rem; font-weight: 600; }
+.listen .icon { width: 20px; height: 20px; color: var(--green); }
+.listen [aria-pressed="true"] { background: var(--wash); color: var(--green); }
+.flash .listen { justify-content: center; }
 .gloss.none { color: var(--soft); font-size: 1rem; font-weight: 400; }
 .doubt { color: var(--amber); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; }
@@ -359,8 +364,8 @@ p.where .ar { font-size: 1.1875rem; overflow: hidden; text-overflow: ellipsis; }
 .facts .ar { font-size: 1.375rem; line-height: 1.75; }
 .facts .rooted .ar { font-size: 1.625rem; line-height: 1.48; font-weight: 700; color: var(--green); }
 .facts small { font-size: 0.8125rem; color: var(--soft); }
-.deeper, .amend { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; border-top: 1px solid var(--line); min-height: 48px; font-weight: 600; color: var(--green); text-align: start; }
-.deeper .icon, .amend .icon { width: 20px; height: 20px; }
+.deeper { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; border-top: 1px solid var(--line); min-height: 48px; font-weight: 600; color: var(--green); text-align: start; }
+.deeper .icon { width: 20px; height: 20px; }
 .deeper[aria-expanded="true"] .icon { transform: scaleY(-1); }
 .deep { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .steps { list-style: none; margin: 0; padding: 0; }

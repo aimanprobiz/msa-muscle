@@ -34,7 +34,7 @@ await run(4187, async ({ app, browser, check, name, options }) => {
   await button("Save the correction").click();
   await sheet.waitFor({ state: "detached" });
   check(`${name}: the page shows the new vowel`, (await word(1).innerText()) === "تَسْتَعْجِلْ", await word(1).innerText());
-  check(`${name}: the card says so`, await card.getByText("Corrected by you").isVisible());
+  check(`${name}: the card says so`, await button("Corrected by you").isVisible());
   check(`${name}: the word is still saved`, await button("Saved").isVisible());
   await shot("card");
 

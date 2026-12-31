@@ -6,7 +6,8 @@ import { Correct } from "./Correct";
 import type { Fixes } from "./fixes";
 import { loadFixes, type Settings } from "./store";
 import { Icon } from "./ui";
-import { keep, newWord, setGone, useWords, wordId } from "./saved";
+import { Listen } from "./Listen";
+import { keep, newWord, sentenceAt, setGone, useWords, wordId } from "./saved";
 
 /** Set the Arabic inside an English note in the Arabic font. */
 const withArabic = (note: string) =>
@@ -14,7 +15,11 @@ const withArabic = (note: string) =>
 
 interface Details {
   token: Token;
+  /** the words around it, to listen to */
+  sentence: Token[];
   entry?: Entry;
+  /** one more button beside the ones to listen */
+  tool?: React.ReactNode;
   /** shown in its text, so the role counts */
   here?: boolean;
   settings: Settings;
@@ -22,7 +27,7 @@ interface Details {
 }
 
 /** The meaning and the root of a word. How it is built opens below, and stays open for the next words until you close it. */
-export function WordDetails({ token, entry, here = true, settings, change }: Details) {
+export function WordDetails({ token, sentence, entry, here = true, tool, settings, change }: Details) {
   const extra = token[4];
   const kind = entry && kindOf(entry);
   const form = entry && formOf(entry);
@@ -38,6 +43,7 @@ export function WordDetails({ token, entry, here = true, settings, change }: Det
   return (
     <>
       {entry?.gloss ? <p className="gloss">{entry.gloss}</p> : <p className="gloss none">The free dictionary doesn't have this word.</p>}
+      <Listen token={token} sentence={sentence}>{tool}</Listen>
       {extra?.u && <p className="doubt">The tools weren't sure about this word, so check it before you learn it.</p>}
       {!extra?.u && extra?.n && <p className="doubt">The last vowel is uncertain.</p>}
 
@@ -139,8 +145,9 @@ export function WordCard({ tokens, at, entry, book, place: { side, ...place }, c
       </div>
       {failed && <p role="alert" className="error">The word couldn't be saved on this device. It may be out of space.</p>}
       {on && saved.token[2] !== token[2] && <p className="fixed">Saved as <bdi lang="ar" className="ar">{saved.token[2]}</bdi></p>}
-      <WordDetails token={token} entry={entry} settings={settings} change={change} />
-      <button className="amend" onClick={() => void loadFixes(bookId).then(setFixes, () => setFailed(true))}>{token[4]?.fix ? "Corrected by you" : "Correct this word"}<Icon name="pen" /></button>
+      <WordDetails token={token} sentence={sentenceAt(tokens, at).sentence} entry={entry} settings={settings} change={change} tool={(
+        <button aria-label={token[4]?.fix ? "Corrected by you" : "Correct this word"} onClick={() => void loadFixes(bookId).then(setFixes, () => setFailed(true))}><Icon name="pen" />{token[4]?.fix ? "Corrected" : "Correct"}</button>
+      )} />
       {fixes && (
         // Escape closes only the sheet, and arrows don't turn the page
         <div onKeyDown={(e) => e.stopPropagation()}>

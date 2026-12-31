@@ -76,7 +76,7 @@ export function Words({ day, settings, change: set }: { day: number; settings: S
               <button className="icon-only bin" aria-label={`Delete ${w.token[2]}`} onClick={() => change([w], true)}><Icon name="trash" /></button>
               {open === w.id && (
                 <div className="answer">
-                  <WordDetails token={w.token} entry={w.entry} here={false} settings={settings} change={set} />
+                  <WordDetails token={w.token} sentence={w.sentence} entry={w.entry} here={false} settings={settings} change={set} />
                   <Sentence tokens={w.sentence} hit={w.hit} tashkil />
                   <p className="soft from">From <bdi>{w.book}</bdi></p>
                 </div>
