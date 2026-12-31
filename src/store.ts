@@ -16,6 +16,16 @@ export interface Place {
   at?: number;
 }
 
+/** A page you marked, kept by its first word, so that it stays right when the text size changes. */
+export interface Mark {
+  chapter: number;
+  para: number;
+  word: number;
+  /** the words that the page starts with, for the list */
+  text: string;
+  at: number;
+}
+
 export interface Settings {
   tashkil: boolean;
   size: number;
@@ -94,6 +104,7 @@ const dropParts = async (id: string) => {
 export async function removeBook(id: string) {
   await dropParts(id);
   await run("kv", "readwrite", (s) => s.delete(`place:${id}`));
+  await run("kv", "readwrite", (s) => s.delete(`marks:${id}`));
   await run("books", "readwrite", (s) => s.delete(id));
 }
 
@@ -109,6 +120,8 @@ export const loadSettings = async (): Promise<Settings> => ({ ...defaults, ...(a
 export const saveSettings = (s: Settings) => put("settings", s);
 export const loadPlace = (book: string) => get<Place>(`place:${book}`);
 export const savePlace = (book: string, p: Place) => put(`place:${book}`, { ...p, at: Date.now() });
+export const loadMarks = async (book: string) => (await get<Mark[]>(`marks:${book}`)) ?? [];
+export const saveMarks = (book: string, m: Mark[]) => put(`marks:${book}`, m);
 export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
 export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);
 export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));

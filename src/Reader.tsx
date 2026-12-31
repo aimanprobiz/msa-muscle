@@ -2,13 +2,16 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { mainOf, type Book, type English, type Entry, type Token } from "./book";
 import { Star } from "./Cover";
 import { englishOf, type PageEnglish } from "./english";
+import { markId, useMarkPages, useMarks } from "./marks";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { TextSize, THEMES } from "./Settings";
-import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Settings } from "./store";
+import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Mark, type Settings } from "./store";
 import { TashkilTool } from "./Tools";
 import { Choice, Icon } from "./ui";
 import { WordCard } from "./WordCard";
+
+type Panel = "contents" | "marks" | "pages" | "text";
 
 interface Props {
   book: Book;
@@ -28,7 +31,7 @@ interface Text {
 
 type Spot = [chapter: number, para: number, word: number];
 /** Where to go once the pages are laid out: a page of the section, its last page, or a place in the text. */
-type Goal = { page: number } | { last: true } | { chapter: number; para: number; word?: number };
+type Goal = { page: number } | { last: true } | { chapter: number; para: number; word?: number; exact?: boolean };
 
 const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { tokens: Token[]; index: number; tashkil: boolean; picked: number }) {
   return (
@@ -62,6 +65,29 @@ const loadTexts = (book: Book, s: Section) => Promise.all(Array.from({ length: s
 
 const plainOf = (t: Text): Plain =>
   t.raw ? t.raw.map((text) => ({ poem: false, text })) : t.paras.map((p) => ({ poem: isPoem(p), text: p.map((w) => w[0] + w[2]).join("") + (p[p.length - 1]?.[4]?.z ?? "") }));
+
+/** The text of a section for finding marks in it, and how many letters come before a marked word. */
+async function plainTexts(book: Book, s: Section): Promise<{ plain: Plain[]; letter: (m: Mark) => number }> {
+  const texts = await loadTexts(book, s);
+  return {
+    plain: texts.map(plainOf),
+    letter: (m) => {
+      const words = texts[m.chapter - s.from]?.paras[m.para];
+      return words?.[m.word] ? words.slice(0, m.word).reduce((n, w) => n + w[0].length + w[2].length, words[m.word][0].length) : 0;
+    },
+  };
+}
+
+function useMatch(query: string): boolean {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query), look = () => setOn(m.matches);
+    look();
+    m.addEventListener("change", look);
+    return () => m.removeEventListener("change", look);
+  }, [query]);
+  return on;
+}
 
 /** The text of the open section. Its neighbours are fetched early, so that turning to them doesn't wait. */
 function useTexts(book: Book, sections: Section[], at: number | undefined) {
@@ -111,7 +137,7 @@ const NONE: Text[] = [];
 /** Counts the pages of the whole book in small steps, so that the app stays quick meanwhile. */
 function useCounted(book: Book, sections: Section[], g: Geometry | undefined, host: React.RefObject<HTMLDivElement | null>): Counted | undefined {
   const [done, setDone] = useState<Counted>();
-  const key = g && `${keyOf(g)}/${sections.length}/4`;
+  const key = g && `${keyOf(g)}/${sections.length}/5`;
   useEffect(() => {
     if (!g || !key) return;
     let live = true;
@@ -163,7 +189,9 @@ export function Reader({ book, settings, change, close }: Props) {
   const [page, setPage] = useState(0);
   const [own, setOwn] = useState<{ pages: number; heads: number[] }>(); // of the open section, as it is laid out now
   const [picked, setPicked] = useState<Spot>();
-  const [panel, setPanel] = useState<"contents" | "text">();
+  const [panel, setPanel] = useState<Panel>();
+  const [bars, setBars] = useState(true); // on a phone a tap on the page hides the tools
+  const docked = useMatch("(min-width: 1180px) and (min-height: 481px)"); // room for a panel beside the book
   const [g, setG] = useState<Geometry>();
   const [globe, setGlobe] = useState<{ side: number; english: PageEnglish }>(); // the page beside this many others whose English is open
   const [slide, setSlide] = useState<number>();
@@ -179,6 +207,10 @@ export function Reader({ book, settings, change, close }: Props) {
   const { texts, status } = useTexts(book, sections, section);
   const counted = useCounted(book, sections, g, hidden);
   const sides = g?.sides ?? 1;
+  const { marks, change: changeMarks, failed } = useMarks(book.id);
+  const loadPlain = useCallback((s: Section) => plainTexts(book, s), [book, status.stage]);
+  const markPages = useMarkPages(book, sections, marks, counted, g, hidden, loadPlain);
+  const [ribbon, setRibbon] = useState<{ can: boolean; here: string[] }>({ can: false, here: [] }); // the marks on the open pages
 
   // ---------- where to start ----------
 
@@ -216,9 +248,9 @@ export function Reader({ book, settings, change, close }: Props) {
     const w = el?.closest<HTMLElement>("[data-word]"), p = w?.closest<HTMLElement>("[data-para]"), c = p?.closest<HTMLElement>("[data-chapter]");
     return w && p && c ? [Number(c.dataset.chapter), Number(p.dataset.para), Number(w.dataset.word)] : undefined;
   };
-  const find = (s: { chapter: number; para: number; word?: number }) => {
+  const find = (s: { chapter: number; para: number; word?: number; exact?: boolean }) => {
     const c = flow.current?.querySelector(`[data-chapter="${s.chapter}"]`);
-    if (s.para === 0 && !s.word) return c;
+    if (s.para === 0 && !s.word && !s.exact) return c;
     const p = c?.querySelector(`[data-para="${s.para}"]`);
     return p?.querySelector(`[data-word="${s.word ?? 0}"]`) ?? p ?? c;
   };
@@ -260,14 +292,6 @@ export function Reader({ book, settings, change, close }: Props) {
     return () => { live = false; };
   }, [texts, g, arrange]);
 
-  // Which half of the open book a single page is. Odd pages are on the right, as in the two-page view.
-  const right = (() => {
-    const pagesOf = (i: number) => (i === section && own ? own.pages : (counted?.pages[i] ?? 0));
-    if (!section) return (page - pagesOf(0)) % 2 === 0;
-    const before = sections.slice(1, section).reduce((n, _, j) => n + pagesOf(j + 1), 0);
-    return (before + page) % 2 === 0;
-  })();
-
   // Another page simply appears, softly and without any movement.
   useLayoutEffect(() => {
     if (!turned.current || !texts || !own || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -291,6 +315,30 @@ export function Reader({ book, settings, change, close }: Props) {
     const timer = setTimeout(() => savePlace(book.id, { ...at, page: number, of: total }).catch(() => {}), 300);
     return () => clearTimeout(timer);
   });
+
+  // ---------- bookmarks ----------
+
+  useLayoutEffect(() => {
+    const open = (n: number) => n >= page && n < page + sides;
+    let next = { can: false, here: [] as string[] };
+    if (section && texts?.every((t) => !t.raw) && own && g && flow.current) {
+      const first = firstOn(page), el = find({ ...first, exact: true });
+      next = {
+        can: !!el && open(pageOf(el, flow.current, g)),
+        here: marks.filter((m) => m.chapter >= sections[section].from && m.chapter < sections[section].to).filter((m) => { const w = find({ ...m, exact: true }); return !!w && open(pageOf(w, flow.current!, g)); }).map(markId),
+      };
+    }
+    setRibbon((old) => (old.can === next.can && old.here.join() === next.here.join() ? old : next));
+  }, [marks, section, page, sides, texts, own, g]);
+
+  function toggleMark() {
+    if (ribbon.here.length) return changeMarks((all) => all.filter((m) => !ribbon.here.includes(markId(m))));
+    if (!ribbon.can) return;
+    const { chapter, para, word = 0 } = firstOn(page);
+    const words = texts!.find((t) => t.chapter === chapter)!.paras[para];
+    const text = words.slice(word, word + 9).map((w, i) => (i ? w[0] : "") + w[2]).join("");
+    changeMarks((all) => [...all, { chapter, para, word, text, at: Date.now() }]);
+  }
 
   // ---------- page numbers ----------
 
@@ -352,6 +400,12 @@ export function Reader({ book, settings, change, close }: Props) {
     move(sectionOf(sections, c), { chapter: c, para: 0 });
   }
 
+  function toMark(m: Mark) {
+    if (section === undefined) return;
+    leave();
+    move(sectionOf(sections, m.chapter), { chapter: m.chapter, para: m.para, word: m.word, exact: true });
+  }
+
   /** A page of the whole book, counted from the title page. */
   function toPage(n: number) {
     if (section === undefined || n === before(section) + page) return;
@@ -361,7 +415,7 @@ export function Reader({ book, settings, change, close }: Props) {
     move(s, { page: n });
   }
 
-  function show(which: "contents" | "text") {
+  function show(which: Panel) {
     setPicked(undefined);
     setGlobe(undefined);
     setPanel(panel === which ? undefined : which);
@@ -398,6 +452,7 @@ export function Reader({ book, settings, change, close }: Props) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.key === "Tab") setBars(true);
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement;
       if (e.key === "Escape") {
@@ -455,6 +510,7 @@ export function Reader({ book, settings, change, close }: Props) {
     const share = (e.clientX - box.left) / box.width;
     if (share < 0.2) turn(true);
     else if (share > 0.8) turn(false);
+    else if (sides === 1) setBars(!bars);
   };
 
   // ---------- the page in English ----------
@@ -484,6 +540,7 @@ export function Reader({ book, settings, change, close }: Props) {
     if (!picked || !g || !flow.current) return setSpot(undefined);
     const w = find({ chapter: picked[0], para: picked[1], word: picked[2] })?.getBoundingClientRect();
     if (!w) return setSpot(undefined);
+    if (docked) return setSpot({ side: "docked" });
     if (sides === 2) {
       const box = stage.current!.getBoundingClientRect();
       const left = w.left > box.left + box.width / 2;
@@ -491,8 +548,8 @@ export function Reader({ book, settings, change, close }: Props) {
       return setSpot({ side: "over", width, left: box.left + (left ? 0 : g.paper) + (g.paper - width) / 2, top: box.top + 32, maxHeight: g.tall - 64 });
     }
     const middle = w.top + w.height / 2;
-    setSpot(middle < innerHeight * 0.52 ? { side: "low", maxHeight: innerHeight - w.bottom - 6 } : { side: "high", maxHeight: w.top - 6 });
-  }, [picked, g, sides, page]);
+    setSpot(middle < innerHeight * 0.52 ? { side: "low", maxHeight: innerHeight - w.bottom - 18 } : { side: "high", maxHeight: w.top - 18 });
+  }, [picked, g, sides, page, docked]);
 
   // ---------- drawing ----------
 
@@ -512,7 +569,10 @@ export function Reader({ book, settings, change, close }: Props) {
     );
   })();
   const drop = () => {
-    if (slide !== undefined) toPage(slide);
+    if (slide !== undefined) {
+      toPage(slide);
+      setPanel("pages");
+    }
     setSlide(undefined);
   };
   const mains = book.chapters.flatMap((c, i) => (c.sub ? [] : [i]));
@@ -521,44 +581,98 @@ export function Reader({ book, settings, change, close }: Props) {
   const previous = main === undefined ? undefined : mains.filter((i) => i < main).pop();
   const atEnd = section === sections.length - 1 && !!own && page + sides >= own.pages;
 
-  return (
-    <div className="reader">
-      <header>
-        <button className="tool" onClick={close}><Icon name="back" /><span>Home</span></button>
-        <bdi className="ar name" lang="ar">{book.title}</bdi>
-        <div role="toolbar" aria-label="Reading tools">
-          <button className="tool" aria-expanded={panel === "contents"} onClick={() => show("contents")}><Icon name="contents" /><span>Contents</span></button>
-          {translated >= 0 && <button className="tool globe" aria-pressed={!!globe} disabled={!section} onClick={() => toggleGlobe(globe?.side ?? 0)}><Icon name="globe" /><span>English</span></button>}
-          <TashkilTool on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
-          <button className="tool" aria-expanded={panel === "text"} onClick={() => show("text")}><Icon name="text" /><span>Text</span></button>
-        </div>
-      </header>
+  const drag = (n: number) => setSlide(n - (n % sides));
+  const pageName = (n: number) => (n < front ? "Title and contents" : `Page ${n - front + 1}`);
+  const marked = ribbon.here.length > 0;
+  // the open page with its neighbours
+  const around = all === undefined ? [] : Array.from({ length: Math.min(5, all) }, (_, i) => Math.max(0, Math.min(shown - 2, all - 5)) + i);
+  const ribbons = new Set(Object.values(markPages));
+  const heads = new Set(book.chapters.map((_, i) => startOf(i)).map((n) => (n === undefined ? -1 : n - 1 + front)));
 
-      {panel && <div className="scrim" onClick={() => setPanel(undefined)} />}
-      {panel === "contents" && (
-        <nav className="menu contents" aria-label="Contents">
-          <div className="head"><h2>Contents</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
+  const menu = (panel === "contents" || panel === "marks") ? (
+    <nav className="menu contents" aria-label="Contents">
+      <div className="head">
+        <div className="pair" role="group" aria-label="Show">
+          <button aria-pressed={panel === "contents"} onClick={() => setPanel("contents")}>Chapters</button>
+          <button aria-pressed={panel === "marks"} onClick={() => setPanel("marks")}>Bookmarks</button>
+        </div>
+        <button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button>
+      </div>
+      {panel === "contents" ? (
+        <>
           <Toc book={book} current={chapter} startOf={startOf} open={toChapter} smaller />
           <div className="ends">
             <button className="line" disabled={next === undefined} onClick={() => toChapter(next!)}><Icon name="back" />Next chapter</button>
             <button className="line" disabled={previous === undefined} onClick={() => toChapter(previous!)}>Previous chapter<Icon name="back" /></button>
           </div>
-        </nav>
+        </>
+      ) : marks.length ? (
+        <ul className="marks">
+          {marks.map((m) => {
+            const n = markPages[markId(m)];
+            return (
+              <li key={markId(m)}>
+                <button className="open" onClick={() => toMark(m)}>
+                  <span><small>{n === undefined ? "" : pageName(n)}</small><bdi lang="ar" className="ar">{book.chapters[m.chapter]?.title}</bdi></span>
+                  <span lang="ar" dir="rtl" className="ar">{printed(m.text)}</span>
+                </button>
+                <button className="icon-only" aria-label={`Remove the bookmark${n === undefined ? "" : ` on page ${n - front + 1}`}`} onClick={() => changeMarks((all) => all.filter((x) => markId(x) !== markId(m)))}><Icon name="mark" filled /></button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="soft">No bookmarks yet. Tap the ribbon at the top of a page to keep it here.</p>}
+    </nav>
+  ) : panel === "pages" ? (
+    <div className="menu" role="group" aria-label="Pages">
+      <div className="head"><h2>Go to a page</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
+      <div className="leaves" dir="rtl">
+        {around.map((n) => (
+          <button key={n} aria-label={`${pageName(n)}${ribbons.has(n) ? ", bookmarked" : ""}`} aria-current={n >= shown && n < shown + sides ? "page" : undefined} onClick={() => { toPage(n - (n % sides)); setPanel(undefined); }}>
+            <i className={n < front || heads.has(n) ? "lines headed" : "lines"} aria-hidden="true" />
+            <span aria-hidden="true">{n < front ? "" : arabic(n - front + 1)}</span>
+            {ribbons.has(n) && <Icon name="mark" filled />}
+          </button>
+        ))}
+      </div>
+      <input
+        type="range" dir="rtl" style={{ "--at": shown / Math.max(1, (all ?? 1) - 1) } as React.CSSProperties} aria-label="Page" min={0} max={Math.max(1, (all ?? 1) - 1)} step={1} value={shown} disabled={all === undefined}
+        onChange={(e) => drag(Number(e.target.value))} onPointerUp={drop} onKeyUp={drop} onBlur={drop}
+      />
+      <p className="where">{label}</p>
+    </div>
+  ) : panel === "text" ? (
+    <div className="menu" role="group" aria-label="Text settings">
+      <div className="head"><h2>Text</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
+      <TextSize settings={settings} change={change} />
+      <Choice name="theme" legend="Colours" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
+      {(book.source || book.credits) && (
+        <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
       )}
-      {panel === "text" && (
-        <div className="menu" role="group" aria-label="Text settings">
-          <div className="head"><h2>Text</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
-          <TextSize settings={settings} change={change} />
-          <Choice name="theme" legend="Colours" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
-          {(book.source || book.credits) && (
-            <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
-          )}
+    </div>
+  ) : undefined;
+  const card = picked && token && spot && (
+    <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} step={(way) => step(picked, way)} settings={settings} change={change} />
+  );
+
+  return (
+    <div className={`reader${bars || sides === 2 ? "" : " bare"}${docked ? " docked" : ""}`}>
+      <header>
+        <button className="tool back" aria-label="Home" onClick={close}><Icon name="back" /><span>Your books</span></button>
+        <bdi className="ar name" lang="ar">{section && sides === 1 ? book.chapters[mainOf(book, chapter!)].title : book.title}</bdi>
+        <div className="tools" role="toolbar" aria-label="Reading tools">
+          <button className="tool" aria-expanded={panel === "contents" || panel === "marks"} onClick={() => show("contents")}><Icon name="contents" /><span>Contents</span></button>
+          {translated >= 0 && <button className="tool globe" aria-pressed={!!globe} disabled={!section} onClick={() => toggleGlobe(globe?.side ?? 0)}><Icon name="globe" /><span>English</span></button>}
+          <TashkilTool on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
+          <button className="tool" aria-expanded={panel === "text"} onClick={() => show("text")}><Icon name="text" /><span>Text</span></button>
         </div>
-      )}
+        <button className="ribbon" aria-label={marked ? "Remove the bookmark" : "Bookmark this page"} aria-pressed={marked} disabled={!marked && !ribbon.can} onClick={toggleMark}><Icon name="mark" filled={marked} /></button>
+      </header>
+      {failed && <p role="alert" className="error lost">The bookmark couldn't be saved on this device. It may be out of space.</p>}
 
       <div className="desk" ref={desk}>
         {g && texts && section !== undefined && (
-          <div className={sides === 2 ? "stage two" : `stage bound ${right ? "right" : "left"}`} ref={stage} style={{ width: g.sides * g.paper, height: g.tall, ...(sides === 1 && { left: right ? g.peek : g.outer }) }} onPointerDown={down} onPointerUp={up} onPointerCancel={() => (touch.current = undefined)} onClick={click}>
+          <div className={sides === 2 ? "stage two" : "stage one"} ref={stage} style={{ width: g.sides * g.paper, height: g.tall }} onPointerDown={down} onPointerUp={up} onPointerCancel={() => (touch.current = undefined)} onClick={click}>
             <div className="sheets" ref={sheets} lang="ar" dir="rtl">
               <div className="flow" ref={flow} style={{ ...flowStyle(g), transform: `translateX(${page * g.paper}px)` }}>
                 {section === 0 ? (
@@ -581,7 +695,7 @@ export function Reader({ book, settings, change, close }: Props) {
                 )}
                 <i className="end" />
               </div>
-              {section > 0 && Array.from({ length: sides }, (_, i) => (
+              {section > 0 && g.head > 40 && Array.from({ length: sides }, (_, i) => (
                 <div key={i} className="margins" style={{ width: g.paper, right: i * g.paper, paddingInline: g.edge }}>
                   <span>{sides === 2 && i === 0 ? book.title : book.chapters[mainOf(book, chapterAt(section, page + i))].title}</span>
                   <span>{number !== undefined && arabic(number + i)}</span>
@@ -603,7 +717,6 @@ export function Reader({ book, settings, change, close }: Props) {
                 {globe.english.pieces.length > 0 && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
               </aside>
             )}
-            {sides === 1 && <><i className="edges" /><i className="spine" /></>}
           </div>
         )}
         <div className="hidden" ref={hidden} lang="ar" dir="rtl" aria-hidden="true" />
@@ -611,19 +724,18 @@ export function Reader({ book, settings, change, close }: Props) {
 
       <footer className="pager">
         <button className="arrow" aria-label="Next page" disabled={atEnd} onClick={() => turn(true)}><Icon name="back" /></button>
-        <div>
-          <input
-            type="range" dir="rtl" style={{ "--at": shown / Math.max(1, (all ?? 1) - 1) } as React.CSSProperties} aria-label="Page" min={0} max={Math.max(1, (all ?? 1) - 1)} step={1} value={shown} disabled={all === undefined}
-            onChange={(e) => { const n = Number(e.target.value); setSlide(n - (n % sides)); }}
-            onPointerUp={drop} onKeyUp={drop} onBlur={drop}
-          />
-          <p role="status">{label}</p>
-        </div>
+        <button className="where" aria-expanded={panel === "pages"} onClick={() => show("pages")}><span role="status">{label}</span></button>
         <button className="arrow back" aria-label="Previous page" disabled={!value} onClick={() => turn(false)}><Icon name="back" /></button>
       </footer>
 
-      {picked && token && spot && (
-        <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} settings={settings} change={change} />
+      {docked ? (
+        <aside className="side">{menu ?? (card || <div className="hint"><h2>Tap any word</h2><p className="soft">Its meaning, root and grammar show here, so nothing covers the page.</p></div>)}</aside>
+      ) : (
+        <>
+          {panel && <div className="scrim" onClick={() => setPanel(undefined)} />}
+          {menu}
+          {card}
+        </>
       )}
     </div>
   );

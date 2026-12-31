@@ -5,24 +5,18 @@ export const Star = () => (
   </svg>
 );
 
-const CLOTH = ["#2c5247", "#5b2a30", "#2b3f5c", "#5a4327"];
-/** A book always gets the same colour. */
-const clothOf = (id: string) => CLOTH[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % CLOTH.length];
+/** The colour of a cover, and of the words on it. */
+const COVERS = [["#1d4d40", "#f2e7c9"], ["#23395b", "#e9e4d4"], ["#7a3b2e", "#f6e7d6"], ["#c98b3c", "#1e1405"]];
+/** A book always gets the same colours. */
+const coversOf = (id: string) => COVERS[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % COVERS.length];
 
-/** Cloth binding with a gold frame. */
 export function Cover({ id, title, author }: { id: string; title: string; author?: string }) {
+  const [cloth, ink] = coversOf(id);
   return (
-    <span className="cover" style={{ "--cloth": clothOf(id) } as React.CSSProperties} lang="ar" dir="auto">
-      <span>
-        <span className="ar">{title}</span>
-        <Star />
-        {author && <span className="ar by">{author}</span>}
-      </span>
+    <span className="cover" style={{ "--cloth": cloth, "--on-cloth": ink } as React.CSSProperties} lang="ar" dir="auto">
+      <span className="ar">{title}</span>
+      <Star />
+      <span className="ar by">{author}</span>
     </span>
   );
 }
-
-/** The same binding, small, for a list. */
-export const Binding = ({ id }: { id: string }) => (
-  <span className="binding" style={{ "--cloth": clothOf(id) } as React.CSSProperties} aria-hidden="true"><Star /></span>
-);

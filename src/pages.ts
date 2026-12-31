@@ -5,9 +5,6 @@ import type { Book, Token } from "./book";
 export interface Geometry {
   /** pages side by side */
   sides: 1 | 2;
-  /** the width around a single page: the strip of the facing page, and the margin outside the book */
-  peek: number;
-  outer: number;
   /** the paper of one page */
   paper: number;
   tall: number;
@@ -16,11 +13,11 @@ export interface Geometry {
   height: number;
   /** the empty edge at each side */
   edge: number;
+  /** the room above and below the text. On a phone the tools around the page name the chapter and the page. */
+  head: number;
+  foot: number;
   size: number;
 }
-
-export const HEAD = 44;
-export const FOOT = 40;
 
 /** Two pages side by side where they fit, like an open book. */
 export function geometryOf(room: { width: number; height: number }, size: number): Geometry {
@@ -28,15 +25,15 @@ export function geometryOf(room: { width: number; height: number }, size: number
     // a phone on its side: the open book takes the whole height
     const paper = Math.floor(Math.min((room.width - 24) / 2, 560));
     const [tall, edge] = [Math.floor(room.height), 28];
-    return { sides: 2, peek: 0, outer: 0, paper, tall, width: paper - 2 * edge, height: tall - HEAD - FOOT, edge, size };
+    return { sides: 2, paper, tall, width: paper - 2 * edge, height: tall - 84, edge, head: 44, foot: 40, size };
   }
   const sides = room.width >= 900 && room.width > room.height * 1.15 ? 2 : 1;
   const phone = room.width < 600;
   const tall = Math.floor(phone ? room.height : Math.min(room.height - 32, 980));
-  const paper = Math.floor(phone ? room.width - 14 : Math.min((room.width - (sides === 2 ? 128 : 48)) / sides, tall * 0.8, 640));
+  const paper = Math.floor(phone ? room.width : Math.min((room.width - (sides === 2 ? 128 : 48)) / sides, tall * 0.8, 640));
   const edge = phone ? 22 : Math.round(Math.max(28, paper * 0.09));
-  const outer = phone ? 0 : 16;
-  return { sides, peek: room.width - paper - outer, outer, paper, tall, width: paper - 2 * edge, height: tall - HEAD - FOOT, edge, size };
+  const [head, foot] = phone ? [8, 4] : [44, 40];
+  return { sides, paper, tall, width: paper - 2 * edge, height: tall - head - foot, edge, head, foot, size };
 }
 
 export const keyOf = (g: Geometry) => [g.sides, g.width, g.height, g.edge, g.size].join("x");
@@ -90,7 +87,7 @@ export function isPoem(tokens: Token[]): boolean {
 }
 
 /** The page that holds an element, counted from the start of its section. */
-export function pageOf(el: Element, flow: Element, g: Geometry): number {
+export function pageOf(el: Pick<Element, "getBoundingClientRect">, flow: Element, g: Geometry): number {
   const [a, b] = [el.getBoundingClientRect(), flow.getBoundingClientRect()];
   return Math.max(0, Math.floor((b.right - a.right + 2) / g.paper));
 }
@@ -114,7 +111,7 @@ const make = (tag: string, name: string, text?: string) => {
 };
 
 /** Lay out one section out of sight, with the same markup as the reader but without a button for each word. */
-export function countSection(host: HTMLElement, book: Book, section: Section, texts: Plain[], g: Geometry): { pages: number; starts: number[] } {
+function layOut(host: HTMLElement, book: Book, section: Section, texts: Plain[], g: Geometry): { flow: HTMLElement; heads: Element[]; end: Element } {
   const flow = make("div", "flow");
   Object.assign(flow.style, flowStyle(g));
   const heads: Element[] = [];
@@ -144,16 +141,36 @@ export function countSection(host: HTMLElement, book: Book, section: Section, te
   const end = make("i", "end");
   flow.append(end);
   host.replaceChildren(flow);
+  return { flow, heads, end };
+}
+
+export function countSection(host: HTMLElement, book: Book, section: Section, texts: Plain[], g: Geometry): { pages: number; starts: number[] } {
+  const { flow, heads, end } = layOut(host, book, section, texts, g);
   const pages = pageOf(end, flow, g) + 1;
   const starts = heads.map((h) => pageOf(h, flow, g));
   host.replaceChildren();
   return { pages: Math.ceil(pages / g.sides) * g.sides, starts };
 }
 
+/** The pages of a section that hold these places, each given by how many letters of its paragraph come before it. */
+export function findInSection(host: HTMLElement, book: Book, section: Section, texts: Plain[], g: Geometry, spots: { chapter: number; para: number; letter: number }[]): number[] {
+  const { flow } = layOut(host, book, section, texts, g);
+  const out = spots.map((s) => {
+    const p = flow.querySelectorAll(":scope > section")[s.chapter - section.from]?.querySelectorAll("p")[s.para], text = p?.firstChild;
+    if (!p || !text) return 0;
+    const range = document.createRange(), at = Math.min(s.letter, (text.textContent ?? "").length - 1);
+    range.setStart(text, Math.max(0, at));
+    range.setEnd(text, at + 1);
+    return pageOf(range, flow, g);
+  });
+  host.replaceChildren();
+  return out;
+}
+
 export const flowStyle = (g: Geometry) => ({
   width: `${g.sides * g.paper - 2 * g.edge}px`,
   height: `${g.height}px`,
-  top: `${HEAD}px`,
+  top: `${g.head}px`,
   right: `${g.edge}px`,
   columnWidth: `${g.width}px`,
   columnGap: `${2 * g.edge}px`,

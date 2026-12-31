@@ -39,7 +39,7 @@ test("each part of a split book keeps only its own word details", () => {
 });
 
 test("two pages side by side only where they fit", () => {
-  expect(geometryOf({ width: 390, height: 700 }, 30)).toMatchObject({ sides: 1, paper: 376, peek: 14 });
+  expect(geometryOf({ width: 390, height: 700 }, 30)).toMatchObject({ sides: 1, paper: 390 });
   expect(geometryOf({ width: 1280, height: 700 }, 30).sides).toBe(2);
   expect(geometryOf({ width: 1024, height: 1200 }, 30).sides).toBe(1);
 });

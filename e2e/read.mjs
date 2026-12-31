@@ -27,7 +27,9 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await page.setInputFiles("input[accept*=json]", book);
   await page.locator(".title-page").waitFor();
   check(`${name}: the book opens at its title page`, (await page.locator(".flow h1").innerText()) === data.title, `${Date.now() - t} ms`);
-  await page.locator(".pager input:not(:disabled)").waitFor({ timeout: 120000 });
+  await page.locator(".pager .where", { hasText: "Title and contents" }).click();
+  await page.getByRole("slider", { disabled: false }).waitFor({ timeout: 120000 });
+  await page.keyboard.press("Escape");
   check(`${name}: its pages are counted`, true, `${Date.now() - t} ms`);
   await still(page);
   await shot("title");
@@ -47,17 +49,12 @@ await start(4181, async ({ app, browser, check, name, options }) => {
 
   // pages
   const pages = [];
-  const halves = [];
-  const half = async () => name === "phone" && halves.push(await page.locator(".stage").evaluate((s) => s.classList.contains("right") ? "right" : "left"));
-  await half();
   for (let i = 0; i < 6; i++) {
     if (await page.getByRole("button", { name: "Next page" }).isDisabled()) break;
     await page.getByRole("button", { name: "Next page" }).click();
     await still(page);
     pages.push(await onPage(page));
-    await half();
   }
-  if (name === "phone") check(`${name}: right and left pages take turns`, halves.every((h, i) => h === (i % 2 ? "left" : "right")), halves.join());
   const order = (w) => w.split(",").reduce((n, x) => n * 10000 + Number(x), 0);
   const all = [words, ...pages].flat().map(order);
   check(`${name}: page after page, no word is skipped or repeated`, pages.length > 1 && all.every((n, i) => !i || n > all[i - 1]) && order(pages[0][0]) > order(last), `${pages.length} pages, ${all.length} words`);
@@ -90,7 +87,8 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await shot("next-chapter");
 
   // the slider
-  const slider = page.locator(".pager input");
+  await page.locator(".pager .where").click();
+  const slider = page.getByRole("slider");
   const max = Number(await slider.getAttribute("max"));
   await slider.fill(String(Math.round(max * 0.8)));
   await slider.dispatchEvent("pointerup");
@@ -98,6 +96,59 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   const slid = numbers(await label());
   check(`${name}: the slider goes far into the book`, slid[0] > first[0] && slid.at(-1) === first.at(-1), slid.join());
   await shot("slid");
+  check(`${name}: the open page is one of the previews`, (await page.locator('.leaves [aria-current="page"]').count()) === (name === "phone" ? 1 : 2));
+  await page.keyboard.press("Escape");
+
+  // bookmarks
+  const ribbon = (n) => page.getByRole("button", { name: n, exact: true });
+  const kept = await onPage(page);
+  await ribbon("Bookmark this page").click();
+  await ribbon("Remove the bookmark").waitFor();
+  await button("Contents").click();
+  await page.locator(".contents .toc button:not(.more)").first().click();
+  await still(page);
+  check(`${name}: another page has no bookmark`, await ribbon("Bookmark this page").isVisible());
+  await ribbon("Bookmark this page").click();
+  await button("Contents").click();
+  await button("Bookmarks").click();
+  await page.locator(".marks small").nth(1).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll(".marks small")].every((s) => s.textContent.startsWith("Page")));
+  const listed = (await page.locator(".marks small").allInnerTexts()).map((x) => numbers(x)[0]);
+  check(`${name}: the list names the pages in order`, listed[0] === 1 && listed[1] === slid[0], listed.join());
+  await shot("bookmarks");
+  await page.locator(".marks .open").nth(1).click();
+  await still(page);
+  check(`${name}: a bookmark opens its page`, (await onPage(page))[0] === kept[0] && await ribbon("Remove the bookmark").isVisible(), kept[0]);
+  await page.locator(".pager .where").click();
+  await page.locator(".leaves .icon").first().waitFor();
+  check(`${name}: the preview shows the ribbon`, (await page.locator('.leaves [aria-current="page"] .icon').count()) === 1);
+  await shot("previews");
+  await page.keyboard.press("Escape");
+  await button("Text").click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Larger text" }).click();
+  await page.keyboard.press("Escape");
+  await still(page);
+  await button("Contents").click();
+  await button("Bookmarks").click();
+  await page.locator(".marks .open").nth(1).click();
+  await still(page);
+  check(`${name}: larger text keeps the bookmark on its words`, (await onPage(page)).includes(kept[0]) && await ribbon("Remove the bookmark").isVisible());
+  await button("Text").click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Smaller text" }).click();
+  await page.keyboard.press("Escape");
+  await still(page);
+  await ribbon("Remove the bookmark").click();
+  await ribbon("Bookmark this page").waitFor();
+  if (name === "phone") {
+    const was = await onPage(page), box = await page.locator(".stage").boundingBox();
+    const blank = () => page.mouse.click(box.x + box.width / 2, box.y + 3);
+    await blank();
+    await page.waitForTimeout(300);
+    check(`${name}: a tap on the page hides the tools and moves nothing`, !(await page.locator(".tools").isVisible()) && (await onPage(page)).join() === was.join());
+    await shot("quiet");
+    await blank();
+    await page.locator(".tools").waitFor();
+  }
 
   // words
   await button("Contents").click();
@@ -119,6 +170,11 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     await page.waitForTimeout(400);
     const [w, c] = [await boxOf(page, at), await page.locator(".card").boundingBox()];
     check(`${name}: the card doesn't cover the word`, w.y + w.height <= c.y + 2 || w.y >= c.y + c.height - 2 || w.x >= c.x + c.width - 1 || w.x + w.width <= c.x + 1, JSON.stringify([w, c].map((b) => [b.x, b.y, b.width, b.height].map(Math.round))));
+    const over = await page.locator(".card").evaluate((e) => {
+      const parts = [...e.querySelectorAll(".top, .gloss, .facts, .deeper")].map((x) => x.getBoundingClientRect());
+      return parts.some((b, i) => i && b.top < parts[i - 1].bottom - 1);
+    });
+    check(`${name}: nothing in the card overlaps`, !over);
     await shot(`card-${at === words[4] ? "high" : "low"}`);
     await page.keyboard.press("Escape");
   }
@@ -182,6 +238,10 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await page.locator(".flow [data-word]").first().waitFor();
   await still(page);
   check(`${name}: reopens offline at the same place`, (await onPage(page)).includes(here), `${here}, ${Date.now() - t - 900} ms`);
+  await button("Contents").click();
+  await button("Bookmarks").click();
+  check(`${name}: the bookmark is still there`, (await page.locator(".marks > li").count()) === 1);
+  await page.keyboard.press("Escape");
   await tap(page, here);
   check(`${name}: word cards work offline`, await page.locator(".card").isVisible());
   check(`${name}: the Arabic font loads offline`, await page.evaluate(() => document.fonts.check('30px "Scheherazade New"', "ق")));

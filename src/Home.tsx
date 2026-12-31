@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { mainOf, parseFile, type Book, type EnglishFile } from "./book";
-import { Binding, Cover } from "./Cover";
+import { Cover } from "./Cover";
 import { forgetBook } from "./prep/desk";
 import { useWords } from "./saved";
 import { loadPlace, removeBook, saveBook, saveEnglish, type Place } from "./store";
@@ -87,32 +87,27 @@ export function Home({ books, due, refresh, open, bring }: Props) {
       <h1>Assalamu alaikum</h1>
       {news}
       <Continue book={last} place={places[last.id]} open={() => open(last.id)} />
-      <div className="tiles">
-        <a className="tile" href="#/review">
+      {saved > 0 && (
+        <a className={due ? "strip" : "strip calm"} href="#/review">
           <Icon name="review" />
-          <span><b>{due ? `${due} to review` : "Review"}</b><span className="soft">{due ? (due === 1 ? "A word is ready" : "Words are ready") : saved ? "Nothing is due now" : "No words yet"}</span></span>
+          <span><b>{due ? `${due} ${due === 1 ? "word" : "words"} to review` : "Nothing to review now"}</b><span>{saved} saved {saved === 1 ? "word" : "words"}</span></span>
+          <Icon name="ahead" />
         </a>
-        <a className="tile" href="#/words">
-          <Icon name="words" />
-          <span><b>{saved} saved</b><span className="soft">{saved === 1 ? "word" : "words"}</span></span>
-        </a>
-      </div>
+      )}
 
       <section>
         <div className="head">
           <h2>Your books</h2>
           <button className="soft-button" onClick={() => setAdding(true)}><Icon name="add" />Add</button>
         </div>
-        <ul className="books panel">
+        <ul className="books">
           {books.map((b) => (
             <li key={b.id}>
               <button className="open" onClick={() => open(b.id)}>
-                <Binding id={b.id} />
-                <span>
-                  <bdi lang="ar" className="ar">{b.title}</bdi>
-                  <span className="soft">{b.titleEn && <bdi>{b.titleEn}</bdi>}<span>{shareOf(places[b.id])}</span></span>
-                </span>
+                <Cover id={b.id} title={b.title} author={b.author} />
+                <b><bdi>{b.titleEn ?? b.title}</bdi></b>
               </button>
+              <span className="soft">{shareOf(places[b.id])}</span>
               <button className="icon-only" aria-label={`Options for ${b.titleEn ?? b.title}`} onClick={() => setChosen(b)}><Icon name="more" /></button>
             </li>
           ))}

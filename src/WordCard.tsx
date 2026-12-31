@@ -39,17 +39,23 @@ export function WordDetails({ token, entry, here = true, settings, change }: Det
       {extra?.u && <p className="doubt">The tools weren't sure about this word, so check it before you learn it.</p>}
       {!extra?.u && extra?.n && <p className="doubt">The last vowel is uncertain.</p>}
 
-      {!!entry?.root?.length && (
-        <p className="rooted">
-          <bdi lang="ar" className="ar">{entry.root.join(" ")}</bdi>
-          <span>{meaning && <b className="means">{meaning.text}</b>}<small>{meaning?.basic ? "Root, by its basic verb" : "Root"}</small></span>
-        </p>
-      )}
-      {(kind || form) && (
-        <p className="chips">
-          {kind && <span><bdi lang="ar" className="ar">{kind.ar}</bdi>{kind.en}</span>}
-          {form && <span>{form.label.split(" (")[0]}</span>}
-        </p>
+      {(!!entry?.root?.length || kind || form) && (
+        <div className="facts">
+          {!!entry?.root?.length && (
+            <p className="rooted">
+              <small>{meaning?.basic ? "Root, by its basic verb" : "Root"}</small>
+              <bdi lang="ar" className="ar">{entry.root.join(" ")}</bdi>
+              {meaning && <span className="means">{meaning.text}</span>}
+            </p>
+          )}
+          {(kind || form) && (
+            <p>
+              <small>Type</small>
+              {kind && <bdi lang="ar" className="ar">{kind.ar}</bdi>}
+              <span>{[kind?.en, form?.label.split(" (")[0]].filter(Boolean).join(", ")}</span>
+            </p>
+          )}
+        </div>
       )}
 
       {more && (
@@ -100,11 +106,13 @@ interface Props {
   /** where there is room for it */
   place: React.CSSProperties & { side: string };
   close: () => void;
+  /** go to the next word of the text, or back */
+  step: (way: 1 | -1) => void;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
 }
 
-export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close, settings, change }: Props) {
+export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close, step, settings, change }: Props) {
   const token = tokens[at];
   const saved = useWords().find((w) => w.id === wordId(token, entry));
   const [failed, setFailed] = useState(false);
@@ -118,15 +126,19 @@ export function WordCard({ tokens, at, entry, book, place: { side, ...place }, c
   return (
     <aside className={`card ${side}`} style={place} aria-label="Word details">
       <div className="top">
+        <button className="icon-only" aria-label="Close" onClick={close}><Icon name="close" /></button>
         <strong lang="ar" dir="rtl" className="ar">{token[2]}</strong>
-        <div>
-          <button className={on ? "save on" : "save"} aria-pressed={on} onClick={toggle}><Icon name="words" filled={on} />{on ? "Saved" : "Save"}</button>
-          <button className="icon-only" aria-label="Close" onClick={close}><Icon name="close" /></button>
-        </div>
       </div>
       {failed && <p role="alert" className="error">The word couldn't be saved on this device. It may be out of space.</p>}
       {on && saved.token[2] !== token[2] && <p className="fixed">Saved as <bdi lang="ar" className="ar">{saved.token[2]}</bdi></p>}
       <WordDetails token={token} entry={entry} settings={settings} change={change} />
+      <div className="acts">
+        <span>
+          <button className="icon-only" aria-label="Next word" onClick={() => step(1)}><Icon name="back" /></button>
+          <button className="icon-only" aria-label="Previous word" onClick={() => step(-1)}><Icon name="ahead" /></button>
+        </span>
+        <button className={on ? "save on" : "save"} aria-pressed={on} onClick={toggle}><Icon name="words" filled={on} />{on ? "Saved" : "Save"}</button>
+      </div>
     </aside>
   );
 }
