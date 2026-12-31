@@ -115,7 +115,7 @@ export function App() {
   return (
     <div className="home">
       <nav className="tabs" aria-label="Main">
-        <p className="brand" aria-hidden="true"><img src="/icon.svg" alt="" width="32" height="32" />MSA Muscle</p>
+        <p className="brand" aria-hidden="true"><img src="/app-icon.svg" alt="" width="32" height="32" />MSA Muscle</p>
         {TABS.map(([to, name, icon]) => (
           <a key={to} href={`#/${to}`} aria-current={screen === to ? "page" : undefined}>
             <Icon name={icon} />
