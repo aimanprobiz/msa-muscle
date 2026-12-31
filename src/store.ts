@@ -29,14 +29,15 @@ export interface Mark {
 export interface Settings {
   tashkil: boolean;
   size: number;
-  theme: "auto" | "light" | "dark";
+  /** the look the app opens in. "device" follows the phone or computer */
+  theme: "dark" | "light" | "device";
   /** what a review card shows first */
   front: "word" | "sentence";
   /** word details show how the word is built, not only its meaning */
   deep: boolean;
 }
 
-export const defaults: Settings = { tashkil: true, size: 30, theme: "auto", front: "word", deep: false };
+export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false };
 
 let opening: Promise<IDBDatabase> | undefined;
 
@@ -116,7 +117,11 @@ export async function clearOld() {
 const get = <T>(key: string) => run<T | undefined>("kv", "readonly", (s) => s.get(key));
 const put = (key: string, value: unknown) => run("kv", "readwrite", (s) => s.put(value, key));
 
-export const loadSettings = async (): Promise<Settings> => ({ ...defaults, ...(await get<Settings>("settings")) });
+export async function loadSettings(): Promise<Settings> {
+  const s = { ...defaults, ...(await get<Settings>("settings")) };
+  // "auto" was the old default, stored with any other change, so it is no choice of the reader's
+  return ["dark", "light", "device"].includes(s.theme) ? s : { ...s, theme: defaults.theme };
+}
 export const saveSettings = (s: Settings) => put("settings", s);
 export const loadPlace = (book: string) => get<Place>(`place:${book}`);
 export const savePlace = (book: string, p: Place) => put(`place:${book}`, { ...p, at: Date.now() });

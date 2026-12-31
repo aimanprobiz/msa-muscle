@@ -645,7 +645,7 @@ export function Reader({ book, settings, change, close }: Props) {
     <div className="menu" role="group" aria-label="Text settings">
       <div className="head"><h2>Text</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
       <TextSize settings={settings} change={change} />
-      <Choice name="theme" legend="Colours" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
+      <Choice name="theme" legend="Default look" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
       {(book.source || book.credits) && (
         <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
       )}

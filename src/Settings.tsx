@@ -8,7 +8,7 @@ interface Change {
   change: (patch: Partial<Settings>) => void;
 }
 
-export const THEMES = [["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]] as const;
+export const THEMES = [["dark", "Dark"], ["light", "Light"], ["device", "Automatic"]] as const;
 export const FRONTS = [["word", "On its own"], ["sentence", "In its sentence"]] as const;
 
 export function TextSize({ settings, change }: Change) {
@@ -32,7 +32,8 @@ export function SettingsScreen({ settings, change }: Change) {
         <p className="ar sample" lang="ar" dir="rtl" style={{ fontSize: settings.size }}>{settings.tashkil ? "طَلَبُ الْعِلْمِ فَرِيضَةٌ" : "طلب العلم فريضة"}</p>
         <TextSize settings={settings} change={change} />
         <Switch label="Tashkil" on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
-        <Choice name="theme" legend="Colours" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
+        <Choice name="theme" legend="Default look" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
+        <p className="soft small">The app opens in this look every time. Automatic follows your phone or computer.</p>
       </section>
       <section className="panel">
         <h2>Review</h2>

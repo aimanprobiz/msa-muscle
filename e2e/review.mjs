@@ -95,6 +95,17 @@ await start(4184, async ({ app, browser, check, name, options }) => {
 
   await tab("Settings");
   await shot("settings");
+  const look = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const dark = "rgb(17, 20, 27)", light = "rgb(246, 247, 245)";
+  check(`${name}: the app opens dark unless told otherwise`, (await look()) === dark, await look());
+  for (const [pick, want] of [["Light", light], ["Automatic", name === "phone" ? light : dark], ["Dark", dark]]) {
+    await page.getByRole("radio", { name: pick, exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.getByText("Default look").waitFor();
+    await page.waitForTimeout(400);
+    check(`${name}: ${pick} is remembered`, (await look()) === want, await look());
+  }
   const [file] = await Promise.all([page.waitForEvent("download"), button("Save a backup").click()]);
   const path = await file.path();
   const other = await browser.newContext(options);
