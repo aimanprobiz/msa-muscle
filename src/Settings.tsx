@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Account } from "./SignIn";
+import { canSync, useAccount } from "./account";
 import { makeBackup, parseBackup, restoreBackup, type Restored } from "./backup";
 import type { Settings } from "./store";
 import { Choice, Icon, Switch } from "./ui";
@@ -27,6 +29,7 @@ export function SettingsScreen({ settings, change, refresh }: Change & { refresh
   return (
     <main className="screen">
       <h1>Settings</h1>
+      {canSync && <Account />}
       <section className="panel">
         <h2>Reading</h2>
         <p className="ar sample" lang="ar" dir="rtl" style={{ fontSize: settings.size }}>{settings.tashkil ? "طَلَبُ الْعِلْمِ فَرِيضَةٌ" : "طلب العلم فريضة"}</p>
@@ -55,6 +58,7 @@ function said({ words, books, updated }: Restored): string {
 function Backup({ refresh }: { refresh: () => Promise<void> }) {
   const [note, setNote] = useState<{ text: string; bad?: boolean }>();
   const [busy, setBusy] = useState(false);
+  const { email } = useAccount();
 
   async function run(work: () => Promise<string | undefined>, failed: string) {
     setBusy(true);
@@ -92,7 +96,9 @@ function Backup({ refresh }: { refresh: () => Promise<void> }) {
   return (
     <section className="panel">
       <h2>Backup</h2>
-      <p className="soft">Your books, bookmarks, corrections, reading places, saved words and settings are kept only on this device. Save a backup file to keep them safe or to move them to another device.</p>
+      <p className="soft">{email
+        ? "Your books, bookmarks, corrections, reading places, saved words and settings are on this device and in your account. A backup file is one more copy, for yourself."
+        : "Your books, bookmarks, corrections, reading places, saved words and settings are kept only on this device. Save a backup file to keep them safe or to move them to another device."}</p>
       <div className="adds">
         <button className="line" disabled={busy} onClick={() => void save()}><Icon name="save" />Save a backup</button>
         <label className="line">

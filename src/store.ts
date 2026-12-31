@@ -3,7 +3,10 @@ import type { Fixes } from "./fixes";
 import type { Counted } from "./pages";
 import type { Saved } from "./saved";
 
-/** Everything lives on the device first. Sync will copy from here later. */
+/**
+ * Everything lives on the device first. Sync (src/sync.ts) copies from here: each change also leaves a note, `dirty:` and
+ * the name of what changed, that stays until the change has reached the account.
+ */
 
 export interface Place {
   chapter: number;
@@ -68,32 +71,57 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
   });
 }
 
+/** What goes to your account. The rest, such as counted pages, is worked out on each device. */
+export const synced = (key: string) => /^(word|book|part|place|marks|fixes):|^settings$/.test(key);
+const hearing = new Set<() => void>();
+/** Tells when something changed that sync should send. */
+export const onChange = (fn: () => void) => (hearing.add(fn), () => void hearing.delete(fn));
+
+type Op = [key: string, value: unknown];
+let notes = 0;
+
+/** Writes or, without a value, removes: all of it or nothing. `quiet` is for what came from the account. */
+export async function write(ops: Op[], quiet = false): Promise<void> {
+  if (!ops.length) return;
+  const db = await open();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(["books", "kv"], "readwrite");
+    const kv = tx.objectStore("kv"), books = tx.objectStore("books");
+    for (const [key, value] of ops) {
+      if (key.startsWith("book:")) value === undefined ? books.delete(key.slice(5)) : books.put(value);
+      else value === undefined ? kv.delete(key) : kv.put(value, key);
+      if (!quiet && synced(key)) kv.put(`${Date.now()}.${++notes}`, `dirty:${key}`);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+  if (!quiet) hearing.forEach((fn) => fn());
+}
+
+export const read = <T>(key: string) =>
+  key.startsWith("book:") ? run<T | undefined>("books", "readonly", (s) => s.get(key.slice(5))) : run<T | undefined>("kv", "readonly", (s) => s.get(key));
+/** The names of everything stored that starts like this. */
+export const keysOf = (start: string) =>
+  start === "book:" ? run("books", "readonly", (s) => s.getAllKeys()).then((k) => k.map((id) => `book:${id}`)) : run("kv", "readonly", (s) => s.getAllKeys(IDBKeyRange.bound(start, `${start}\uffff`))).then((k) => k.map(String));
+
 export const listBooks = () => run<Book[]>("books", "readonly", (s) => s.getAll());
 /** Keeps a book. The chapters of a prepared book go in parts, before the book that points to them. */
 export async function saveBook(b: Book) {
   if (!b.own && !b.split) {
     const { book, parts } = splitBook(b);
-    await dropParts(b.id);
-    await run("kv", "readwrite", (s) => parts.map((p, i) => s.put(p, `part:${b.id}:${i}`))[0]);
-    b = book;
+    const old = (await keysOf(`part:${b.id}:`)).filter((k) => Number(k.slice(k.lastIndexOf(":") + 1)) >= parts.length);
+    return write([...old.map((k): Op => [k, undefined]), [`pages:${b.id}`, undefined], ...parts.map((p, i): Op => [`part:${b.id}:${i}`, p]), [`book:${b.id}`, book]]);
   }
-  await run("books", "readwrite", (s) => s.put(b));
+  await write([[`book:${b.id}`, b]]);
 }
 
 /** Puts a book from a backup back, with its text, your place and your bookmarks: all of it or nothing. */
 export async function putBook(b: Book, parts: Part[], place: Place | undefined, marks: Mark[], fixes: Fixes = {}) {
-  const db = await open();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(["books", "kv"], "readwrite");
-    const kv = tx.objectStore("kv");
-    parts.forEach((p, i) => kv.put(p, `part:${b.id}:${i}`));
-    if (place) kv.put(place, `place:${b.id}`);
-    if (marks.length) kv.put(marks, `marks:${b.id}`);
-    if (Object.keys(fixes).length) kv.put(fixes, `fixes:${b.id}`);
-    tx.objectStore("books").put(b);
-    tx.oncomplete = () => resolve();
-    tx.onerror = tx.onabort = () => reject(tx.error);
-  });
+  const ops = parts.map((p, i): Op => [`part:${b.id}:${i}`, p]);
+  if (place) ops.push([`place:${b.id}`, place]);
+  if (marks.length) ops.push([`marks:${b.id}`, marks]);
+  if (Object.keys(fixes).length) ops.push([`fixes:${b.id}`, fixes]);
+  await write([...ops, [`book:${b.id}`, b]]);
 }
 
 /** Adds the English to a book on this device. The text, your place and your words stay as they are. */
@@ -109,22 +137,15 @@ export async function saveEnglish(file: EnglishFile) {
     chapters[i] = { ...chapters[i], titleEn: c.title };
     parts.push([i, { ...part, english: c.english }]);
   }
-  for (const [i, part] of parts) await savePart(book.id, i, part);
-  await run("books", "readwrite", (s) => s.put({ ...book, credits: file.credits ?? book.credits, chapters }));
+  await write([...parts.map(([i, part]): Op => [`part:${book.id}:${i}`, part]), [`book:${book.id}`, { ...book, credits: file.credits ?? book.credits, chapters }]]);
 }
 
-const dropParts = async (id: string) => {
-  await run("kv", "readwrite", (s) => s.delete(IDBKeyRange.bound(`part:${id}:`, `part:${id}:\uffff`)));
-  await run("kv", "readwrite", (s) => s.delete(`pages:${id}`));
-};
-
 /** Removes the book with its parts and your place in it. */
-export async function removeBook(id: string) {
-  await dropParts(id);
-  await run("kv", "readwrite", (s) => s.delete(`place:${id}`));
-  await run("kv", "readwrite", (s) => s.delete(`marks:${id}`));
-  await run("kv", "readwrite", (s) => s.delete(`fixes:${id}`));
-  await run("books", "readwrite", (s) => s.delete(id));
+export async function removeBook(id: string, quiet = false) {
+  const names = [...(await keysOf(`part:${id}:`)), `pages:${id}`, `place:${id}`, `marks:${id}`, `fixes:${id}`, `book:${id}`];
+  const here: Op[] = [];
+  for (const k of names) if ((await read(k)) !== undefined) here.push([k, undefined]);
+  await write(here, quiet);
 }
 
 /** The short samples that came with earlier versions. Words saved from them stay. */
@@ -133,7 +154,7 @@ export async function clearOld() {
 }
 
 const get = <T>(key: string) => run<T | undefined>("kv", "readonly", (s) => s.get(key));
-const put = (key: string, value: unknown) => run("kv", "readwrite", (s) => s.put(value, key));
+const put = (key: string, value: unknown) => write([[key, value]]);
 
 export async function loadSettings(): Promise<Settings> {
   const s = { ...defaults, ...(await get<Settings>("settings")) };
@@ -143,7 +164,11 @@ export async function loadSettings(): Promise<Settings> {
 export const hasSettings = async () => (await get("settings")) !== undefined;
 export const saveSettings = (s: Settings) => put("settings", s);
 export const loadPlace = (book: string) => get<Place>(`place:${book}`);
-export const savePlace = (book: string, p: Place) => put(`place:${book}`, { ...p, at: Date.now() });
+/** Only another spot is news for your other devices. Opening a book where you left it, or other page numbers, isn't. */
+export async function savePlace(book: string, p: Place) {
+  const old = await loadPlace(book);
+  await write([[`place:${book}`, { ...p, at: Date.now() }]], !!old && old.chapter === p.chapter && old.para === p.para && (old.word ?? 0) === (p.word ?? 0));
+}
 /** A place from a backup keeps the time you last read there. */
 export const savePlaceAsIs = (book: string, p: Place) => put(`place:${book}`, p);
 export const loadMarks = async (book: string) => (await get<Mark[]>(`marks:${book}`)) ?? [];
@@ -156,3 +181,26 @@ export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(ID
 export const saveWord = (w: Saved) => put(`word:${w.id}`, w);
 export const loadCount = (book: string) => get<Counted>(`pages:${book}`);
 export const saveCount = (book: string, c: Counted) => put(`pages:${book}`, c);
+
+/** Puts what came from the account in place, unless the thing was changed here meanwhile. `note` is the note read before. */
+export async function settleOne(key: string, note: string | undefined, value: { put?: unknown } | undefined, keep: boolean, more: [string, unknown][]): Promise<boolean> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["books", "kv"], "readwrite");
+    const kv = tx.objectStore("kv"), books = tx.objectStore("books");
+    let done = false;
+    const asked = kv.get(`dirty:${key}`);
+    asked.onsuccess = () => {
+      if (asked.result !== note) return;
+      done = true;
+      if (value) {
+        if (key.startsWith("book:")) value.put === undefined ? books.delete(key.slice(5)) : books.put(value.put);
+        else value.put === undefined ? kv.delete(key) : kv.put(value.put, key);
+      }
+      if (!keep) kv.delete(`dirty:${key}`);
+      for (const [k, v] of more) v === undefined ? kv.delete(k) : kv.put(v, k);
+    };
+    tx.oncomplete = () => resolve(done);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}

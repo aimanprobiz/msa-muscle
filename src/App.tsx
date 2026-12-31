@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { onSynced, startAccount } from "./account";
 import type { Book } from "./book";
 import { Home } from "./Home";
 import { Import } from "./Import";
@@ -7,6 +8,7 @@ import { Reader } from "./Reader";
 import { Review } from "./Review";
 import { dueWords, loadWords, today, useWords } from "./saved";
 import { SettingsScreen } from "./Settings";
+import { bookOf } from "./sync";
 import { clearOld, defaults, listBooks, loadSettings, saveSettings, type Settings } from "./store";
 import { Icon } from "./ui";
 import { Words } from "./Words";
@@ -42,6 +44,7 @@ export function App() {
   const [books, setBooks] = useState<Book[]>();
   const [settings, setSettings] = useState<Settings>(defaults);
   const [blocked, setBlocked] = useState(false);
+  const [heard, setHeard] = useState<Record<string, number>>({}); // how often sync changed a book
   const [adding, setAdding] = useState<{ file?: File }>();
   const [screen, id] = useRoute();
   const day = useToday();
@@ -53,6 +56,7 @@ export function App() {
         setSettings(s);
         setBooks(b);
         b.forEach((x) => prepareBook(x)); // go on with chapters that were not ready last time
+        startAccount();
       })
       .catch(() => {
         setBooks([]);
@@ -88,6 +92,17 @@ export function App() {
     b.forEach((x) => prepareBook(x));
   }, []);
 
+  // What another device changed shows at once. An open book is opened again at its newest place.
+  useEffect(() => onSynced(async (keys) => {
+    const ids = new Set([...keys].filter((k) => !k.startsWith("word:") && k !== "settings").map(bookOf));
+    const [b, s] = await Promise.all([listBooks(), loadSettings(), loadWords()]);
+    if (keys.has("settings")) setSettings(s);
+    if (!ids.size) return;
+    setBooks((old) => b.map((x) => (ids.has(x.id) ? x : (old?.find((o) => o.id === x.id) ?? x))));
+    setHeard((old) => ({ ...old, ...Object.fromEntries([...ids].map((i) => [i, (old[i] ?? 0) + 1])) }));
+    b.forEach((x) => ids.has(x.id) && prepareBook(x));
+  }), []);
+
   const book = screen === "read" ? books?.find((b) => b.id === id) : undefined;
   const lost = !!books && ((screen === "read" && !book) || (screen === "add" && !adding));
   useEffect(() => {
@@ -98,7 +113,7 @@ export function App() {
   }, [screen]);
 
   if (!books || lost) return null;
-  if (book) return <Reader key={book.id} book={book} settings={settings} change={change} close={() => go("")} />;
+  if (book) return <Reader key={`${book.id} ${heard[book.id] ?? 0}`} book={book} settings={settings} change={change} close={() => go("")} />;
   if (screen === "add" && adding) {
     return (
       <Import
