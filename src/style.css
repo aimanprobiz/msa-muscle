@@ -2,19 +2,19 @@
 :root {
   --page: #f6f7f5; --sheet: #ffffff; --ink: #17201c; --soft: #59645e; --line: #e2e6e2; --field: #edf0ed;
   --green: #0f5b48; --on-green: #ffffff; --wash: #dcebe4; --good: #0f5b48; --good-wash: #dcebe4; --amber: #8a5512; --amber-wash: #f8e9d0; --other: #8a5512; --red: #a3352b; --red-wash: #f9e2de;
-  --paper: #fdfdfc; --desk: #eef0ed; --gold: #b8995a; --pick: #ffffff; --fold: rgb(70 60 40 / 0.08);
+  --paper: #fdfdfc; --desk: #eef0ed; --gold: #b8995a; --pick: #ffffff; --kept: 13%; --tapped: var(--wash); --fold: rgb(70 60 40 / 0.08);
   --shadow: 0 1px 2px rgb(20 40 30 / 0.04), 0 4px 16px rgb(20 40 30 / 0.04); --lift: 0 12px 44px rgb(20 40 30 / 0.16); color-scheme: light;
   --round: 18px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --page: #11141b; --sheet: #1c202a; --ink: #edeae3; --soft: #a2a7b3; --line: #2a2f3b; --field: #282e3b;
   --green: #f0b763; --on-green: #241703; --wash: #3b3122; --good: #8fd0b0; --good-wash: #22392f; --amber: #e8ba78; --amber-wash: #44351d; --other: #8cbdf2; --red: #f0a198; --red-wash: #4a2824;
-  --paper: #151922; --desk: #0d1016; --gold: #8d7a4e; --pick: #414959; --fold: rgb(0 0 0 / 0.3);
+  --paper: #151922; --desk: #0d1016; --gold: #8d7a4e; --pick: #414959; --kept: 30%; --tapped: #7a623e; --fold: rgb(0 0 0 / 0.3);
   --shadow: none; --lift: 0 12px 44px rgb(0 0 0 / 0.5); color-scheme: dark; }
 }
 :root[data-theme="dark"] { --page: #11141b; --sheet: #1c202a; --ink: #edeae3; --soft: #a2a7b3; --line: #2a2f3b; --field: #282e3b;
   --green: #f0b763; --on-green: #241703; --wash: #3b3122; --good: #8fd0b0; --good-wash: #22392f; --amber: #e8ba78; --amber-wash: #44351d; --other: #8cbdf2; --red: #f0a198; --red-wash: #4a2824;
-  --paper: #151922; --desk: #0d1016; --gold: #8d7a4e; --pick: #414959; --fold: rgb(0 0 0 / 0.3);
+  --paper: #151922; --desk: #0d1016; --gold: #8d7a4e; --pick: #414959; --kept: 30%; --tapped: #7a623e; --fold: rgb(0 0 0 / 0.3);
   --shadow: none; --lift: 0 12px 44px rgb(0 0 0 / 0.5); color-scheme: dark; }
 
 /* ---------- the parts every screen shares ---------- */
@@ -327,10 +327,10 @@ p.where .ar { font-size: 1.1875rem; overflow: hidden; text-overflow: ellipsis; }
 .pair button { flex: 1; min-height: 36px; border-radius: 9px; color: var(--soft); font-size: 0.9375rem; font-weight: 550; }
 .pair [aria-pressed="true"] { background: var(--pick); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }
 .w { cursor: pointer; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
-/* a saved word: just enough to notice */
-.kept { --tint: color-mix(in srgb, var(--green) 13%, transparent); background: linear-gradient(transparent 14%, var(--tint) 34%, var(--tint) 78%, transparent 98%); }
 @media (hover: hover) { .w:hover { background: color-mix(in srgb, var(--wash) 60%, transparent); } }
-.w[aria-pressed="true"] { background: var(--wash); box-shadow: 0 0 0 3px var(--wash); }
+/* a saved word: just enough to notice, which takes more at night */
+.w.kept { --tint: color-mix(in srgb, var(--green) var(--kept), transparent); background: linear-gradient(transparent 14%, var(--tint) 34%, var(--tint) 78%, transparent 98%); }
+.w[aria-pressed="true"] { background: var(--tapped); box-shadow: 0 0 0 3px var(--tapped); }
 /* Without tashkil the vowelled word still takes its place, unseen, so that nothing on the page moves. */
 .plain { position: relative; color: transparent; }
 .plain::after { content: attr(data-plain) / ""; position: absolute; inset: 0 -1em; text-align: center; text-indent: 0; line-height: normal; white-space: nowrap; color: var(--ink); pointer-events: none; }
