@@ -328,7 +328,7 @@ p.where .ar { font-size: 1.1875rem; overflow: hidden; text-overflow: ellipsis; }
 .pair [aria-pressed="true"] { background: var(--pick); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }
 .w { cursor: pointer; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
 /* a saved word: just enough to notice */
-.kept { --tint: color-mix(in srgb, var(--green) 7%, transparent); background: linear-gradient(transparent 14%, var(--tint) 34%, var(--tint) 78%, transparent 98%); }
+.kept { --tint: color-mix(in srgb, var(--green) 13%, transparent); background: linear-gradient(transparent 14%, var(--tint) 34%, var(--tint) 78%, transparent 98%); }
 @media (hover: hover) { .w:hover { background: color-mix(in srgb, var(--wash) 60%, transparent); } }
 .w[aria-pressed="true"] { background: var(--wash); box-shadow: 0 0 0 3px var(--wash); }
 /* Without tashkil the vowelled word still takes its place, unseen, so that nothing on the page moves. */
