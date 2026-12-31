@@ -106,7 +106,16 @@ export async function keep(w: Saved) {
   show([...words.filter((x) => x.id !== w.id), w]);
 }
 
-export const setGone = (w: Saved, gone: boolean) => keep({ ...w, gone, updated: Date.now() });
+export const setGone = (w: Saved, gone: boolean) => setAllGone([w], gone);
+
+/** Deletes words, or brings them back. What couldn't be stored stays as it was. */
+export async function setAllGone(list: Saved[], gone: boolean) {
+  const next = list.map((w): Saved => ({ ...w, gone, updated: Date.now() }));
+  const stored = await Promise.allSettled(next.map(saveWord));
+  const done = new Map(next.filter((_, i) => stored[i].status === "fulfilled").map((w) => [w.id, w]));
+  show(words.map((w) => done.get(w.id) ?? w));
+  if (done.size < next.length) throw new Error("Some words couldn't be stored");
+}
 
 // ---------- backup ----------
 

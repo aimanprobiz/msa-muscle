@@ -63,9 +63,35 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await page.locator(".words .open").first().click();
   await page.waitForTimeout(200);
   await shot("words-open");
-  await button("Remove this word").click();
+  const rows = page.locator(".words > li"), count = (n) => page.waitForFunction((n) => document.querySelectorAll(".words > li").length === n, n, { timeout: 5000 }).then(() => true, () => false);
+  await rows.first().getByRole("button", { name: /^Delete/ }).click();
+  check(`${name}: the bin deletes a word`, await count(2));
+  await shot("words-deleted");
+  await page.reload();
+  check(`${name}: a deleted word stays deleted`, await rows.first().waitFor().then(() => count(2)));
+  await rows.first().getByRole("button", { name: /^Delete/ }).click();
+  await count(1);
   await button("Undo").click();
-  await page.locator(".words .open").nth(2).waitFor();
+  check(`${name}: undo brings the word back`, await count(2));
+  // several at once
+  await button("Select").click();
+  await page.getByRole("checkbox").first().check();
+  await shot("words-select");
+  await button("Select all").click();
+  await button("Delete 2 words").click();
+  check(`${name}: several words are deleted at once`, await page.getByText("No words yet.").waitFor().then(() => true));
+  await button("Undo").click();
+  check(`${name}: undo brings them all back`, await count(2));
+  await tab("Home");
+  await button("Continue reading").click();
+  await word(8).waitFor();
+  await still(page);
+  await tap(page, words[8]);
+  await button("Save").click();
+  await button("Saved").waitFor();
+  await page.keyboard.press("Escape");
+  await tabFromBook();
+  check(`${name}: a deleted word can be saved again`, await count(3));
 
   await tab("Review");
   await shot("review-start");

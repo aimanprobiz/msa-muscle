@@ -171,16 +171,21 @@ mark { background: var(--wash); color: inherit; border-radius: 6px; box-shadow: 
 .search .icon { position: absolute; left: 0.9rem; top: 12px; color: var(--soft); pointer-events: none; }
 .find { width: 100%; min-height: 48px; padding: 0 1rem 0 2.9rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; }
 .words { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
-.words > li { background: var(--sheet); border-radius: var(--round); box-shadow: var(--shadow); }
-.words > li:has(> .quiet) { display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 1rem; }
-.quiet { color: var(--green); font-weight: 600; padding: 0 0.5rem; }
+.words > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--sheet); border-radius: var(--round); box-shadow: var(--shadow); }
 .words .open { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 1rem; width: 100%; padding: 0.7rem 1.1rem; text-align: start; border-radius: var(--round); }
 .words .open .ar { grid-row: 1 / 3; grid-column: 2; font-size: 1.875rem; line-height: 1.6; }
 .words .open > :first-child { align-self: end; font-weight: 550; overflow-wrap: anywhere; }
 .words .when { align-self: start; font-size: 0.875rem; }
-.words .answer { padding: 0.25rem 1.1rem 1.1rem; }
+.words .bin { margin-right: 0.5rem; }
+.words .bin:hover { color: var(--red); }
+.pick { grid-column: 1 / -1; display: flex; align-items: center; padding-left: 1.1rem; cursor: pointer; }
+.pick input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--green); }
+/* what you can do with the chosen words, or undo: always in reach */
+.bar { position: sticky; z-index: 2; bottom: calc(5.5rem + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 64px; padding: 0.5rem 0.6rem 0.5rem 1.1rem; border: 1px solid var(--line); border-radius: var(--round); background: var(--sheet); box-shadow: var(--lift); }
+.bar:has(.line) { padding-left: 0.6rem; }
+.bar .ar { font-size: 1.375rem; line-height: 1.5; }
+.words .answer { grid-column: 1 / -1; padding: 0.25rem 1.1rem 1.1rem; }
 .words .answer .gloss { display: none; }
-.words .answer .line { justify-self: start; }
 
 /* ---------- settings ---------- */
 .sample { line-height: 1.9; text-align: center; padding: 0.25rem 1rem; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); overflow: hidden; white-space: nowrap; }
@@ -404,6 +409,7 @@ dd em { font-style: normal; color: var(--soft); }
   .brand img { border-radius: 9px; }
   .home:has(.review) .tabs { display: flex; }
   .screen { padding: 2.5rem 2rem 3rem; }
+  .bar { bottom: 1.5rem; }
   .review { padding-top: 0.5rem; padding-bottom: 0; }
   .fields label { flex: 1 1 14rem; }
   .fields .num { flex: 0 1 6.5rem; }
