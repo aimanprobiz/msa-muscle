@@ -26,6 +26,23 @@ interface Source {
   english?: Record<number, English[number]>;
 }
 
+/** The Arabic from `first` to `last`, without added tashkil, to be translated elsewhere. */
+export function arabicOf(chapters: Pick<Source, "chapter" | "title" | "heading" | "paras">[], first: At, last: At): string {
+  const out: string[] = [];
+  for (const c of chapters) {
+    if (c.heading && c.title) out.push(c.title);
+    if (c.chapter < first[0] || c.chapter > last[0]) continue;
+    c.paras.forEach((tokens, p) => {
+      const from = c.chapter === first[0] ? (p < first[1] ? tokens.length : p === first[1] ? first[2] : 0) : 0;
+      const to = c.chapter === last[0] ? (p > last[1] ? -1 : p === last[1] ? last[2] : tokens.length - 1) : tokens.length - 1;
+      const text = tokens.slice(from, to + 1).map(([pre, word, , , extra]) => pre + word + (extra?.z ?? "")).join("");
+      // what stands before the first word can still belong to the page before
+      if (text) out.push((from ? text.replace(/^[\s.,،؛:!?؟»)\]]+/, "") : text).trim());
+    });
+  }
+  return out.join("\n\n");
+}
+
 /** The English for the words from `first` to `last`. Of a sentence that runs over the edge of the page only the part on this page is given, with dots on that side. */
 export function englishOf(chapters: Source[], first: At, last: At): PageEnglish {
   const out: PageEnglish = { pieces: [], missing: false };

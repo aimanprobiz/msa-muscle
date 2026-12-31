@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mainOf, type Book, type English, type Entry, type Token } from "./book";
 import { Star } from "./Cover";
-import { englishOf, type PageEnglish } from "./english";
+import { arabicOf, englishOf, type PageEnglish } from "./english";
 import { applyFixes, type Fixes } from "./fixes";
 import { markId, useMarkPages, useMarks } from "./marks";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
@@ -197,18 +197,40 @@ function Waiting({ status, retry }: { status: Status; retry: () => void }) {
   );
 }
 
+/** Rough English can be badly wrong, so this says it loudly and helps to get a better translation: `arabic` is the page's text, to copy. */
+function RoughWarning({ title, arabic }: { title: string; arabic: string }) {
+  const [copied, setCopied] = useState<boolean>();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(arabic);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const link = (to: string, name: string) => <a href={to} target="_blank" rel="noreferrer">{name}</a>;
+  return (
+    <div className="rough" role="note">
+      <h4><Icon name="warning" />{title}</h4>
+      <p>It is made by a small, simple translator, and it can even say the opposite of the Arabic.</p>
+      <p><b>For a better translation,</b> copy the Arabic and give it to an AI like {link("https://claude.ai/", "Claude")} or {link("https://chatgpt.com/", "ChatGPT")}, or to {link("https://translate.google.com/?sl=ar&tl=en", "Google Translate")}. For Quran and hadith, use a published translation.</p>
+      {arabic && <button onClick={copy}><Icon name="paste" /><span aria-live="polite">{copied ? "Copied" : copied === false ? "Couldn't copy" : "Copy this page's Arabic"}</span></button>}
+    </div>
+  );
+}
+
 /** Above rough English: how far it is, and that it is only rough. */
-function Rough({ state, missing, waiting, start }: { state: RoughState; missing: boolean; waiting: boolean; start: () => void }) {
+function Rough({ state, missing, waiting, arabic, start }: { state: RoughState; missing: boolean; waiting: boolean; arabic: string; start: () => void }) {
   if (waiting) return <p className="note" role="status">The English can be made once this chapter has its tashkil.</p>;
-  const warning = <p className="rough"><b>Rough translation.</b> It was made automatically and can be wrong. Don't rely on it for Quran, hadith or old texts.</p>;
+  const warning = <RoughWarning key={arabic} title="Warning: this translation can be wrong" arabic={arabic} />;
   if (!missing) return warning;
   if (state.stage === "ask") {
     return (
       <div className="offer">
         <h3>Rough English</h3>
         <p>This book came without English. The app can translate it on this device, for free. It downloads about 28 MB first, only this once.</p>
-        <p>The result is only rough. Don't rely on it for Quran, hadith or old texts.</p>
         <button className="main" onClick={start}>Translate this book</button>
+        <RoughWarning key={arabic} title="Warning: the result can be wrong" arabic={arabic} />
       </div>
     );
   }
@@ -238,7 +260,7 @@ export function Reader({ book, settings, change, close }: Props) {
   const docked = useMatch("(min-width: 1180px) and (min-height: 481px)"); // room for a panel beside the book
   const [g, setG] = useState<Geometry>();
   const [globe, setGlobe] = useState<number>(); // English is on, for the page beside this many others. It stays on when the page turns.
-  const [english, setEnglish] = useState<PageEnglish & { rough: boolean }>(); // of the open page
+  const [english, setEnglish] = useState<PageEnglish & { rough: boolean; arabic: string }>(); // of the open page
   const [reading, setReading] = useState<Spot>(); // the first word of the page that is shown in English
   const [slide, setSlide] = useState<number>();
   const desk = useRef<HTMLDivElement>(null);
@@ -576,7 +598,7 @@ export function Reader({ book, settings, change, close }: Props) {
     const heading = (c: number) => own.heads[c - sections[section].from] === page + side;
     const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn ?? rough.of(t)?.title, heading: heading(t.chapter), paras: t.paras, entries: t.entries, english: t.english ?? rough.of(t)?.paras }));
     const here = texts.filter((t) => (first && last ? t.chapter >= first[0] && t.chapter <= last[0] : heading(t.chapter)));
-    setEnglish({ ...englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]), rough: !!book.own && here.some((t) => !t.english) });
+    setEnglish({ ...englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]), rough: !!book.own && here.some((t) => !t.english), arabic: arabicOf(chapters.map((c) => ({ ...c, title: book.chapters[c.chapter].title })), first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]) });
     const at = first ?? [here[0]?.chapter ?? texts[0]?.chapter ?? 0, 0, 0] as Spot;
     setReading((old) => (old?.join() === at.join() ? old : at));
   }, [globe, side, texts, own, section, page, g, rough.made]);
@@ -767,7 +789,7 @@ export function Reader({ book, settings, change, close }: Props) {
                     {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={side === 1 - i} onClick={() => toggleGlobe(1 - i)}>{name}</button>)}
                   </div>
                 )}
-                {english.rough && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} start={rough.start} />}
+                {english.rough && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} arabic={english.arabic} start={rough.start} />}
                 {english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
                 {english.missing && !english.rough && (
                   <p className="note">{english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>

@@ -6,6 +6,7 @@ const TEXT = ["# المدن", "تتوسع المدن الحديثة في توف�
 
 await run(4191, async ({ app, browser, check, name, options }) => {
   const ctx = await browser.newContext(options);
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -37,8 +38,12 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await reads("school");
   check(`${name}: the page is translated`, /cities/i.test(await english.innerText()), `${Date.now() - t} ms`);
   await page.waitForFunction(() => !/Translating this page/.test(document.querySelector(".english").innerText), undefined, { timeout: 60000 });
-  check(`${name}: it says that it is rough`, /Rough translation\./.test(await english.innerText()) && !/by Claude/.test(await english.innerText()));
+  check(`${name}: it says that it is rough`, /Warning: this translation can be wrong/.test(await english.innerText()) && !/by Claude/.test(await english.innerText()));
   await shot("page");
+  await button("Copy this page's Arabic").click();
+  await button("Copied").waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  check(`${name}: the page's Arabic can be copied`, copied.startsWith("المدن\n\nتتوسع المدن الحديثة") && copied.length < 1500, copied.slice(0, 40));
   const first = await english.innerText();
   await button("Next page").click();
   await reads("train|student");

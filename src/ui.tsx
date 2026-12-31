@@ -30,6 +30,7 @@ const ICONS = {
   trash: "M4.5 6.500h15M9.5 6.500V4h5v2.500M6.5 6.500l1 13.500h9l1-13.500M10.2 10.500v6M13.8 10.500v6",
   search: "M4.5 10.500a6 6 0 1 0 12 0 6 6 0 1 0-12 0M15 15l5 5",
   save: "M12 4v11M7.5 10.5 12 15l4.5-4.500M5 19.500h14",
+  warning: "M12 4 21 19.500H3zM12 10v4.500M12 17h.01",
   restore: "M12 15V4M7.5 8.5 12 4l4.5 4.500M5 19.500h14",
 } as const;
 export type IconName = keyof typeof ICONS;

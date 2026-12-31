@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { fits, parseFile, type Entry, type Token } from "./book";
-import { englishOf } from "./english";
+import { arabicOf, englishOf } from "./english";
 
 const text = (words: string, first = 0): Token[] => words.split(" ").map((w, i) => ["", w, w, first + i]);
 const glosses = "believe,Umar,then,go out,to,the mosque,and pray,messenger,Makkah,morning".split(",").map((gloss): Entry => ({ gloss }));
@@ -31,4 +31,11 @@ test("an English file is told apart from a book, and checked against the text", 
   expect(fits(paras, [2])).toBe(true);
   expect(fits(paras, [3])).toBe(false);
   expect(fits(paras, [2, 1])).toBe(false);
+});
+
+test("gives the Arabic of the page, to copy", () => {
+  const paras = [[["", "قال", "قَالَ", 0], [" ", "زيد", "زَيْدٌ", 0], [". ", "ثم", "ثُمَّ", 0], [" ", "ذهب", "ذَهَبَ", 0, { z: "." }]], [["", "نعم", "نَعَمْ", 0]]] as Token[][];
+  const chapters = [{ chapter: 0, title: "باب", heading: true, paras }];
+  expect(arabicOf(chapters, [0, 0, 0], [0, 0, 1])).toBe("باب\n\nقال زيد");
+  expect(arabicOf([{ ...chapters[0], heading: false }], [0, 0, 2], [0, 1, 0])).toBe("ثم ذهب.\n\nنعم");
 });
