@@ -10,6 +10,10 @@ test("a common root has a meaning of its own, a rare one that of its basic verb"
   expect(meaningOf(roots, ["x"])).toBeUndefined();
 });
 
+test("the list reads the same with Windows line endings", () => {
+  expect(readRoots(file.replace(/\r?\n/g, "\r\n"))).toEqual(roots);
+});
+
 test("every root is written once, with a short meaning", () => {
   const lines = file.trim().split("\n");
   expect(roots.size).toBe(lines.length);

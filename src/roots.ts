@@ -6,7 +6,7 @@ export interface RootMeaning { text: string; basic: boolean }
 let all: Map<string, string> | undefined;
 
 export function readRoots(file: string): Map<string, string> {
-  return new Map(file.split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)] as const));
+  return new Map(file.split(/\r?\n/).filter(Boolean).map((l) => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)] as const));
 }
 
 export function meaningOf(roots: Map<string, string>, root: string[]): RootMeaning | undefined {
