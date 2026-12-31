@@ -84,6 +84,12 @@ export const levelOf = (w: Saved): Level => (!w.log.length ? "new" : w.interval 
 /** The words to review, the longest waiting first. */
 export const dueWords = (words: Saved[], day: number) => words.filter((w) => !w.gone && w.due <= day).sort((a, b) => a.due - b.due || a.added - b.added);
 
+/** For each paragraph, the places of the words that are saved, in any of their forms. */
+export function savedIn(paras: Token[][], entries: Entry[], words: Saved[]): string[] {
+  const ids = new Set(words.filter((w) => !w.gone).map((w) => w.id));
+  return paras.map((p) => (ids.size ? p.flatMap((t, i) => (ids.has(wordId(t, entries[t[3]])) ? [i] : [])).join() : ""));
+}
+
 // ---------- kept on the device ----------
 
 let words: Saved[] = [];

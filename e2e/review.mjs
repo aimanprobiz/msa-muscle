@@ -51,8 +51,11 @@ await start(4184, async ({ app, browser, check, name, options }) => {
     await button("Saved").waitFor();
   }
   await shot("card-saved");
+  const kept = () => word(8).evaluate((w) => w.classList.contains("kept"));
+  check(`${name}: a saved word is highlighted in the book`, (await kept()) && !(await word(1).evaluate((w) => w.classList.contains("kept"))));
   await button("Saved").click(); // changed my mind
   await button("Save").waitFor();
+  check(`${name}: a word that is no longer saved loses its highlight`, !(await kept()));
   await button("Save").click();
   await button("Saved").waitFor();
   await page.keyboard.press("Escape");

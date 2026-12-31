@@ -6,6 +6,7 @@ import { applyFixes, type Fixes } from "./fixes";
 import { markId, useMarkPages, useMarks } from "./marks";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
+import { savedIn, useWords } from "./saved";
 import { TextSize, THEMES } from "./Settings";
 import { loadCount, loadFixes, loadPart, loadPlace, saveCount, saveFixes, savePlace, type Mark, type Settings } from "./store";
 import { TashkilTool } from "./Tools";
@@ -34,7 +35,8 @@ type Spot = [chapter: number, para: number, word: number];
 /** Where to go once the pages are laid out: a page of the section, its last page, or a place in the text. */
 type Goal = { page: number } | { last: true } | { chapter: number; para: number; word?: number; exact?: boolean };
 
-const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { tokens: Token[]; index: number; tashkil: boolean; picked: number }) {
+const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked, saved }: { tokens: Token[]; index: number; tashkil: boolean; picked: number; saved: string }) {
+  const kept = new Set(saved.split(",")); // a string, so that only the paragraphs that change are drawn again
   return (
     <p data-para={index} className={isPoem(tokens) ? "poem" : undefined}>
       {tokens.map((t, i) => (
@@ -44,8 +46,9 @@ const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { 
             role="button"
             tabIndex={i === (picked < 0 ? 0 : picked) ? 0 : -1}
             aria-pressed={i === picked}
+            aria-description={kept.has(String(i)) ? "Saved" : undefined}
             data-word={i}
-            className={`w${t[4]?.u ? " unsure" : ""}${tashkil ? "" : " plain"}`}
+            className={`w${kept.has(String(i)) ? " kept" : ""}${t[4]?.u ? " unsure" : ""}${tashkil ? "" : " plain"}`}
             data-plain={tashkil ? undefined : t[1].replace(/[\u064b-\u0652\u0670]/g, "")}
           >
             {t[2]}
@@ -215,6 +218,8 @@ export function Reader({ book, settings, change, close }: Props) {
   const aimed = useRef<number>(undefined); // the page that the layout asked for, until it is shown
   const turned = useRef(false);
   const { texts, status, again } = useTexts(book, sections, section);
+  const words = useWords();
+  const saved = useMemo(() => texts?.map((t) => savedIn(t.paras, t.entries, words)), [texts, words]);
   const counted = useCounted(book, sections, g, hidden);
   const sides = g?.sides ?? 1;
   const { marks, change: changeMarks, failed } = useMarks(book.id);
@@ -693,7 +698,7 @@ export function Reader({ book, settings, change, close }: Props) {
                 {section === 0 ? (
                   <Front book={book} startOf={startOf} open={toChapter} />
                 ) : (
-                  texts.map((t) => {
+                  texts.map((t, n) => {
                     const part = partAt(book, t.chapter), Head = headOf(book, t.chapter);
                     return (
                       <section key={t.chapter} data-chapter={t.chapter}>
@@ -702,7 +707,7 @@ export function Reader({ book, settings, change, close }: Props) {
                         {t.raw && <Waiting status={status} retry={() => prepareBook(book, t.chapter)} />}
                         {t.raw?.map((p, i) => <p key={`raw-${i}`} data-para={i}>{p}</p>)}
                         {t.paras.map((p, i) => (
-                          <Paragraph key={i} tokens={p} index={i} tashkil={settings.tashkil} picked={picked?.[0] === t.chapter && picked[1] === i ? picked[2] : -1} />
+                          <Paragraph key={i} tokens={p} index={i} tashkil={settings.tashkil} picked={picked?.[0] === t.chapter && picked[1] === i ? picked[2] : -1} saved={saved?.[n][i] ?? ""} />
                         ))}
                       </section>
                     );
