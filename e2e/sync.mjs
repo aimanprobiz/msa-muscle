@@ -131,14 +131,14 @@ try {
   await button(phone, "Sign out").click();
   await button(phone, "Sign in with Google").waitFor();
   await phone.evaluate(() => (location.hash = "#/"));
-  check("phone: the book stays after signing out", await phone.getByText(title).first().isVisible());
+  check("phone: the book stays after signing out", await phone.getByText(title).first().waitFor({ timeout: 10000 }).then(() => true, () => false));
 
   await button(computer, "Delete account").click();
   await button(computer, "Delete my account").click();
   await button(computer, "Sign in with Google").waitFor();
   check("computer: the account is deleted, the book stays", items.size === 0);
   await computer.evaluate(() => (location.hash = "#/"));
-  check("computer: the book is still here", await computer.getByText(title).first().isVisible());
+  check("computer: the book is still here", await computer.getByText(title).first().waitFor({ timeout: 10000 }).then(() => true, () => false));
   for (const p of [phone, computer]) check("nothing runs off the side", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   check("no errors", !errors.length, errors.join(" | "));
 } catch (e) {
