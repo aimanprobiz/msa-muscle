@@ -206,7 +206,8 @@ export function Reader({ book, settings, change, close }: Props) {
   const [bars, setBars] = useState(true); // on a phone a tap on the page hides the tools
   const docked = useMatch("(min-width: 1180px) and (min-height: 481px)"); // room for a panel beside the book
   const [g, setG] = useState<Geometry>();
-  const [globe, setGlobe] = useState<{ side: number; english: PageEnglish }>(); // the page beside this many others whose English is open
+  const [globe, setGlobe] = useState<number>(); // English is on, for the page beside this many others. It stays on when the page turns.
+  const [english, setEnglish] = useState<PageEnglish>(); // of the open page
   const [slide, setSlide] = useState<number>();
   const desk = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -311,7 +312,7 @@ export function Reader({ book, settings, change, close }: Props) {
   useLayoutEffect(() => {
     if (!turned.current || !texts || !own || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     turned.current = false;
-    for (const e of sheets.current?.children ?? []) e.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    for (const e of [...(sheets.current?.children ?? []), ...(stage.current?.querySelectorAll(".english") ?? [])]) e.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
   });
 
   // Remember the first word on the page.
@@ -382,7 +383,6 @@ export function Reader({ book, settings, change, close }: Props) {
     turned.current = true;
     setPicked(undefined);
     setPanel(undefined);
-    setGlobe(undefined);
   }
 
   function move(to: number, next: Goal) {
@@ -432,12 +432,11 @@ export function Reader({ book, settings, change, close }: Props) {
 
   function show(which: Panel) {
     setPicked(undefined);
-    setGlobe(undefined);
     setPanel(panel === which ? undefined : which);
   }
 
   function pick(s: Spot | undefined) {
-    setGlobe(undefined);
+    if (s) setGlobe(undefined);
     setPanel(undefined);
     setPicked((old) => (s && old && old.join() === s.join() ? undefined : s));
   }
@@ -473,7 +472,7 @@ export function Reader({ book, settings, change, close }: Props) {
       if (e.key === "Escape") {
         setPicked(undefined);
         setPanel(undefined);
-        setGlobe(undefined);
+        if (!picked && !panel) setGlobe(undefined);
         return;
       }
       if (el.closest?.("input, select, .menu, .card")) return;
@@ -516,7 +515,7 @@ export function Reader({ book, settings, change, close }: Props) {
 
   const click = (e: React.MouseEvent) => {
     if (swiped.current) return void (swiped.current = false);
-    if ((e.target as HTMLElement).closest("button, .english")) return;
+    if ((e.target as HTMLElement).closest("button")) return;
     const spot = spotOf(e.target as HTMLElement);
     if (spot) return pick(spot);
     if (picked || panel) return pick(undefined);
@@ -531,18 +530,20 @@ export function Reader({ book, settings, change, close }: Props) {
   // ---------- the page in English ----------
 
   const translated = book.chapters.reduce((n, c, i) => (c.titleEn ? i : n), -1);
-  function toggleGlobe(side: number) {
+  const side = Math.min(globe ?? 0, sides - 1);
+  function toggleGlobe(to: number) {
     setPicked(undefined);
     setPanel(undefined);
-    if (globe?.side === side || !texts || !own || section === undefined) return setGlobe(undefined);
-    const words = [...flow.current!.querySelectorAll<HTMLElement>("[data-word]")].filter((w) => pageOf(w, flow.current!, g!) === page + side);
+    setGlobe(to);
+  }
+  useLayoutEffect(() => {
+    if (globe === undefined || !texts || !own || !section || !g || !flow.current) return setEnglish(undefined);
+    const words = [...flow.current.querySelectorAll<HTMLElement>("[data-word]")].filter((w) => pageOf(w, flow.current!, g) === page + side);
     const [first, last] = [spotOf(words[0]), spotOf(words[words.length - 1])];
     const heading = (c: number) => own.heads[c - sections[section].from] === page + side;
     const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn, heading: heading(t.chapter), paras: t.paras, entries: t.entries, english: t.english }));
-    setGlobe({ side, english: englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]) });
-  }
-  // the pages are cut differently now
-  useEffect(() => setGlobe(undefined), [g, section, page]);
+    setEnglish(englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]));
+  }, [globe, side, texts, own, section, page, g]);
 
   // ---------- the word card ----------
 
@@ -682,7 +683,7 @@ export function Reader({ book, settings, change, close }: Props) {
         <bdi className="ar name" lang="ar">{section && sides === 1 ? book.chapters[mainOf(book, chapter!)].title : book.title}</bdi>
         <div className="tools" role="toolbar" aria-label="Reading tools">
           <button className="tool" aria-expanded={panel === "contents" || panel === "marks"} onClick={() => show("contents")}><Icon name="contents" /><span>Contents</span></button>
-          {translated >= 0 && <button className="tool globe" aria-pressed={!!globe} disabled={!section} onClick={() => toggleGlobe(globe?.side ?? 0)}><Icon name="globe" /><span>English</span></button>}
+          {translated >= 0 && <button className="tool globe" aria-pressed={!!english} disabled={!section} onClick={() => (globe === undefined ? toggleGlobe(0) : setGlobe(undefined))}><Icon name="globe" /><span>English</span></button>}
           <TashkilTool on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
           <button className="tool" aria-expanded={panel === "text"} onClick={() => show("text")}><Icon name="text" /><span>Text</span></button>
         </div>
@@ -722,19 +723,19 @@ export function Reader({ book, settings, change, close }: Props) {
                 </div>
               ))}
             </div>
-            {globe && (
+            {english && (
               // beside its page where two are open, and otherwise in its place
-              <aside className="english" lang="en" aria-label="This page in English" style={{ width: g.paper, left: sides === 2 && globe.side === 1 ? g.paper : 0, paddingInline: g.edge }}>
+              <aside key={`${section}-${page}`} className="english" lang="en" aria-label="This page in English" style={{ width: g.paper, left: sides === 2 && side === 1 ? g.paper : 0, paddingInline: g.edge }}>
                 {sides === 2 && (
                   <div className="pair" role="group" aria-label="Which page">
-                    {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={globe.side === 1 - i} onClick={() => globe.side !== 1 - i && toggleGlobe(1 - i)}>{name}</button>)}
+                    {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={side === 1 - i} onClick={() => toggleGlobe(1 - i)}>{name}</button>)}
                   </div>
                 )}
-                {globe.english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
-                {globe.english.missing && (
-                  <p className="note">{globe.english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
+                {english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
+                {english.missing && (
+                  <p className="note">{english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
                 )}
-                {globe.english.pieces.length > 0 && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
+                {english.pieces.length > 0 && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
               </aside>
             )}
           </div>
