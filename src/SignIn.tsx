@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { deleteAccount, signIn, signOut, syncNow, useAccount } from "./account";
+import { Icon, Sheet } from "./ui";
+import { canSync, deleteAccount, signIn, signOut, syncNow, useAccount } from "./account";
 
 /** Google's own logo, in its own colours, as Google asks for on this button. */
 const Google = () => (
@@ -61,6 +62,78 @@ export function Account() {
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+const GoogleButton = () => {
+  const { opening, error } = useAccount();
+  return (
+    <>
+      <button className="google" disabled={opening} onClick={() => void signIn()}><Google />{opening ? "One moment…" : "Sign in with Google"}</button>
+      {error && <p role="alert" className="error">{error}</p>}
+    </>
+  );
+};
+
+/** Always in sight: "Sign in", or who is signed in. */
+export function AccountButton() {
+  const { email, opening, error, busy, last, other } = useAccount();
+  const [open, setOpen] = useState(false);
+  if (!canSync || (opening && !open)) return null;
+  if (email) {
+    const state = other || error ? "Needs a look" : busy ? "Syncing…" : last ? "Synced" : "Signed in";
+    return (
+      <a className="account" href="#/settings" aria-label={`Your account, ${state}`}>
+        <span className="face-of">{email[0].toUpperCase()}{(other || error || last) && <i className={other || error ? "amiss" : undefined} />}</span>
+        <span className="who"><b>{email}</b><span>{state}</span></span>
+      </a>
+    );
+  }
+  return (
+    <>
+      <button className="account soft-button" onClick={() => setOpen(true)}><Icon name="person" />Sign in</button>
+      <Sheet open={open} close={() => setOpen(false)} title="Your books on every device">
+        <ul className="gains">
+          <li><Icon name="devices" /><span><b>Phone and computer together</b><span className="soft">Stop on one, go on at the same page on the other</span></span></li>
+          <li><Icon name="words" /><span><b>Your words are kept safe</b><span className="soft">Saved words and bookmarks stay, even with a new phone</span></span></li>
+        </ul>
+        <GoogleButton />
+        <p className="soft small middle">It's free. The app also works without signing in.</p>
+      </Sheet>
+    </>
+  );
+}
+
+const LATER = "msa-sign-in-later";
+/** Said once on the home screen, until you sign in or put it away. */
+export function Invite() {
+  const { email, opening } = useAccount();
+  const [away, setAway] = useState(() => !!localStorage.getItem(LATER));
+  if (!canSync || email || opening || away) return null;
+  return (
+    <section className="panel invite">
+      <Icon name="devices" />
+      <div>
+        <h2>Read on your phone and computer</h2>
+        <p className="soft">Sign in to keep your books and saved words safe, and the same on every device.</p>
+      </div>
+      <div className="adds">
+        <GoogleButton />
+        <button className="later" onClick={() => { localStorage.setItem(LATER, "1"); setAway(true); }}>Not now</button>
+      </div>
+    </section>
+  );
+}
+
+/** For someone who already has books in their account. */
+export function Returning() {
+  const { email } = useAccount();
+  if (!canSync || email) return null;
+  return (
+    <section className="panel">
+      <div><h2>Already use MSA Muscle?</h2><p className="soft">Sign in and your books and words come to this device.</p></div>
+      <GoogleButton />
     </section>
   );
 }

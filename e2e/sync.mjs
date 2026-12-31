@@ -57,13 +57,14 @@ async function device(options) {
   await page.goto(app);
   return page;
 }
+const seen = (at) => at.first().waitFor({ timeout: 10000 }).then(() => true, () => false);
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const settings = (page) => page.getByRole("link", { name: "Settings", exact: true }).click();
 const upToDate = (page) => page.getByText(/^Up to date/).waitFor({ timeout: 15000 });
 async function signIn(page) {
   await settings(page);
   await button(page, "Sign in with Google").click();
-  await page.getByText("reader@example.com").waitFor({ timeout: 15000 });
+  await page.locator("main .email").waitFor({ timeout: 15000 });
   await upToDate(page);
 }
 const syncNow = async (page) => {
@@ -79,6 +80,7 @@ const openBook = async (page, title) => {
 
 try {
   const phone = await device({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  check("phone: the first screen offers to sign in", await seen(phone.getByText("Already use MSA Muscle?")));
   await phone.getByText("Paste a text").click();
   await phone.locator("textarea").fill("قَالَ الرَّجُلُ كَلِمَةً. ثُمَّ قَالَ أُخْرَى.");
   await button(phone, "Start reading").click();
@@ -92,11 +94,20 @@ try {
   await button(phone, "Saved").waitFor();
   await phone.waitForTimeout(500);
   await phone.goto(app);
+  await button(phone, "Sign in").click();
+  check("phone: the sign-in at the top opens", await phone.locator("dialog[open] .google").isVisible());
+  await phone.locator("dialog[open]").getByRole("button", { name: "Close" }).click();
+  await button(phone, "Not now").click();
+  await phone.goto(app);
+  await button(phone, "Sign in").waitFor();
+  check("phone: the card stays away after Not now", !(await phone.locator(".invite").count()));
   await settings(phone);
   if (shots) await phone.screenshot({ path: `${shots}/phone-signed-out.png` });
   await signIn(phone);
   check("phone: the address is clean after signing in", phone.url() === `${app}#/settings`, phone.url());
   if (shots) await phone.screenshot({ path: `${shots}/phone-signed-in.png` });
+  await phone.evaluate(() => (location.hash = "#/"));
+  check("phone: home shows that you are signed in and synced", await seen(phone.locator('main .account[aria-label="Your account, Synced"]')));
   const keys = [...items.keys()].map((k) => k.split(":")[0]);
   check("the account has the book, its text, the place and the word", ["book", "part", "place", "word"].every((k) => keys.includes(k)), keys.join());
 
@@ -104,6 +115,7 @@ try {
   await settings(computer);
   if (shots) await computer.screenshot({ path: `${shots}/computer-signed-out.png` });
   await signIn(computer);
+  check("computer: the side menu shows the account", await seen(computer.locator(".side .who").getByText("Synced")));
   const title = await phone.evaluate(async () => new Promise((ok) => { const r = indexedDB.open("msa-muscle-2"); r.onsuccess = () => { r.result.transaction("books").objectStore("books").getAll().onsuccess = (e) => ok(e.target.result[0].title); }; }));
   await openBook(computer, title);
   await wordAt(computer, "0,0,1").waitFor();
@@ -127,18 +139,18 @@ try {
   await phone.goto(app);
   await settings(phone);
   await upToDate(phone);
-  check("phone: still signed in", await phone.getByText("reader@example.com").isVisible());
+  check("phone: still signed in", await phone.locator("main .email").isVisible());
   await button(phone, "Sign out").click();
   await button(phone, "Sign in with Google").waitFor();
   await phone.evaluate(() => (location.hash = "#/"));
-  check("phone: the book stays after signing out", await phone.getByText(title).first().isVisible());
+  check("phone: the book stays after signing out", await seen(phone.getByText(title)));
 
   await button(computer, "Delete account").click();
   await button(computer, "Delete my account").click();
   await button(computer, "Sign in with Google").waitFor();
   check("computer: the account is deleted, the book stays", items.size === 0);
   await computer.evaluate(() => (location.hash = "#/"));
-  check("computer: the book is still here", await computer.getByText(title).first().isVisible());
+  check("computer: the book is still here", await seen(computer.getByText(title)));
   for (const p of [phone, computer]) check("nothing runs off the side", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   check("no errors", !errors.length, errors.join(" | "));
 } catch (e) {

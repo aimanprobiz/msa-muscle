@@ -8,6 +8,7 @@ import { Reader } from "./Reader";
 import { Review } from "./Review";
 import { dueWords, loadWords, today, useWords } from "./saved";
 import { SettingsScreen } from "./Settings";
+import { AccountButton } from "./SignIn";
 import { bookOf } from "./sync";
 import { clearOld, defaults, listBooks, loadSettings, saveSettings, type Settings } from "./store";
 import { Icon } from "./ui";
@@ -138,6 +139,7 @@ export function App() {
             {to === "review" && due > 0 && <b><span className="sr">, </span>{due}<span className="sr"> ready</span></b>}
           </a>
         ))}
+        <div className="side"><AccountButton /></div>
       </nav>
       {blocked && <p role="alert" className="error blocked">This browser won't let the app save on your device, so books and words can't be kept. Private windows often do this.</p>}
       {screen === "review" ? (

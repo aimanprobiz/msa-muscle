@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { mainOf, parseFile, type Book, type EnglishFile } from "./book";
 import { Cover } from "./Cover";
 import { forgetBook } from "./prep/desk";
+import { AccountButton, Invite, Returning } from "./SignIn";
 import { useWords } from "./saved";
 import { loadPlace, removeBook, saveBook, saveEnglish, type Place } from "./store";
 import { Bar, Icon, Sheet } from "./ui";
@@ -77,6 +78,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
           <h2>Add your first book</h2>
           {ways}
         </section>
+        <Returning />
         <p className="soft small">Your books are kept on this device and work without internet. If you have a backup file, <a href="#/settings">restore it in Settings</a>.</p>
       </main>
     );
@@ -84,7 +86,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
 
   return (
     <main className="screen">
-      <h1>Assalamu alaikum</h1>
+      <div className="head top"><h1>Assalamu alaikum</h1><AccountButton /></div>
       {news}
       <Continue book={last} place={places[last.id]} open={() => open(last.id)} />
       {saved > 0 && (
@@ -94,6 +96,8 @@ export function Home({ books, due, refresh, open, bring }: Props) {
           <Icon name="ahead" />
         </a>
       )}
+
+      <Invite />
 
       <section>
         <div className="head">

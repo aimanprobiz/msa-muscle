@@ -89,7 +89,7 @@ label:focus-within:has(input[type="file"]:focus-visible) { outline: 2px solid va
 .tabs a { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 54px; border-radius: 12px; color: var(--soft); font-size: 0.8125rem; font-weight: 550; text-decoration: none; }
 .tabs [aria-current] { color: var(--green); font-weight: 700; }
 .tabs [aria-current] .icon { box-sizing: content-box; padding: 3px 18px; margin: -3px 0; border-radius: 15px; background: var(--wash); }
-.tabs b { position: absolute; top: 0; left: calc(50% + 10px); min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--green); color: var(--on-green); font-size: 0.75rem; line-height: 20px; text-align: center; }
+.tabs a > b { position: absolute; top: 0; left: calc(50% + 10px); min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--green); color: var(--on-green); font-size: 0.75rem; line-height: 20px; text-align: center; }
 .brand { display: none; }
 .blocked { max-width: 44rem; margin: 0 auto; padding: 1rem 1.25rem 0; }
 
@@ -417,6 +417,25 @@ dd em { font-style: normal; color: var(--soft); }
   .tool.back > span { display: inline; white-space: nowrap; }
   .pager { justify-content: center; gap: 0.75rem; }
 }
+.side { display: none; }
+.top { gap: 0.75rem; }
+.account { flex: none; text-decoration: none; color: inherit; }
+.account.soft-button { border-radius: 22px; color: var(--green); }
+.face-of { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--green); color: var(--on-green); font-size: 1.125rem; font-weight: 700; }
+.face-of i { position: absolute; right: -1px; bottom: -1px; box-sizing: content-box; width: 10px; height: 10px; border-radius: 50%; background: var(--good); border: 3px solid var(--page); }
+.face-of i.amiss { background: var(--amber); }
+.who { display: none; }
+.invite { grid-template-columns: auto minmax(0, 1fr); gap: 1rem 0.9rem; }
+.invite > .icon, .gains .icon { width: 28px; height: 28px; color: var(--green); }
+.invite p { margin-top: 0.25rem; font-size: 0.9375rem; }
+.invite .adds { grid-column: 1 / -1; align-items: center; gap: 0.5rem; }
+.invite .google { flex: 1 1 auto; }
+.later { flex: 1 1 100%; padding: 0 1rem; color: var(--soft); font-weight: 600; }
+.gains { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.gains li { display: flex; align-items: center; gap: 1rem; line-height: 1.35; }
+.gains b { display: block; font-weight: 650; }
+.gains .soft { font-size: 0.875rem; }
+.middle { text-align: center; }
 @media (min-width: 820px) {
   .home { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100dvh; }
   .home > :not(.tabs) { grid-column: 2; }
@@ -426,10 +445,18 @@ dd em { font-style: normal; color: var(--soft); }
   .tabs a { flex: none; grid-template-columns: auto 1fr auto; justify-items: start; align-items: center; gap: 0.85rem; min-height: 48px; padding: 0 0.9rem; font-size: 1rem; }
   .tabs [aria-current] { background: var(--wash); }
   .tabs [aria-current] .icon { padding: 0; margin: 0; background: none; }
-  .tabs b { position: static; }
+  .tabs a > b { position: static; }
   @media (hover: hover) { .tabs a:not([aria-current]):hover { background: var(--field); } }
   .brand { display: flex; align-items: center; gap: 0.7rem; padding: 0 0.6rem 1.25rem; font-size: 1.125rem; font-weight: 700; }
   .brand img { border-radius: 9px; }
+  .top .account { display: none; }
+  .side { display: grid; margin-top: auto; }
+  .side a.account { grid-template-columns: auto minmax(0, 1fr); gap: 0.7rem; padding: 0.4rem 0.6rem; }
+  .side .face-of { width: 36px; height: 36px; font-size: 1rem; }
+  .side .who { display: grid; font-size: 0.8125rem; line-height: 1.35; }
+  .side .who b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .invite { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .invite .adds { grid-column: auto; flex-direction: column; }
   .home:has(.review) .tabs { display: flex; }
   .screen { padding: 2.5rem 2rem 3rem; }
   .bar { bottom: 1.5rem; }
@@ -472,4 +499,5 @@ dd em { font-style: normal; color: var(--soft); }
 /* the look that Google asks for: its logo in its colours on white, or on black in the dark */
 .google { display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 48px; padding: 0 1.25rem; border-radius: 12px; border: 1px solid #747775; background: #fff; color: #1f1f1f; font-weight: 600; cursor: pointer; }
 .google:disabled { opacity: 0.6; }
+
 .email { overflow-wrap: anywhere; }
