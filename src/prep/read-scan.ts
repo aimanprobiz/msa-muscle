@@ -1,9 +1,7 @@
-import type { PDFDocumentProxy } from "pdfjs-dist";
 import { settlePage } from "./desk";
 import { dropRunning, shapeOf, toParagraphs, type Line } from "./layout";
-import { pagePicture } from "./pdf";
 import type { Seen } from "./scan";
-import type { ScanNews } from "./scan-worker";
+import type { ScanJob, ScanNews } from "./scan-worker";
 
 export interface ScanPage {
   paras: string[];
@@ -19,8 +17,8 @@ export interface Reading {
   stop: (keep: boolean) => void;
 }
 
-/** Read the pages of a scan, from `first` to `last`. A phone reads one or two at a time, a computer up to three. */
-export function readScan(doc: PDFDocumentProxy, first: number, last: number, news: (n: { download: number } | { read: number }) => void): Reading {
+/** Read pages that are pictures, from `first` to `last`. A phone reads one or two at a time, a computer up to three. */
+export function readScan(picture: (n: number) => Promise<ScanJob>, first: number, last: number, news: (n: { download: number } | { read: number }) => void): Reading {
   const cores = navigator.hardwareConcurrency || 2;
   const count = Math.min(last - first + 1, cores >= 8 ? 3 : cores >= 4 ? 2 : 1);
   const workers: Worker[] = [];
@@ -33,7 +31,7 @@ export function readScan(doc: PDFDocumentProxy, first: number, last: number, new
     e ? fail(e) : ok();
   }));
 
-  const ask = (w: Worker, n: number) => pagePicture(doc, n).then((p) => new Promise<Seen[][]>((ok, fail) => {
+  const ask = (w: Worker, n: number) => picture(n).then((p) => new Promise<Seen[][]>((ok, fail) => {
     w.onerror = () => fail(navigator.onLine ? "work" : "download");
     w.onmessage = ({ data }: MessageEvent<ScanNews>) => {
       if ("share" in data) news({ download: data.share });

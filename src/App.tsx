@@ -46,7 +46,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(defaults);
   const [blocked, setBlocked] = useState(false);
   const [heard, setHeard] = useState<Record<string, number>>({}); // how often sync changed a book
-  const [adding, setAdding] = useState<{ file?: File }>();
+  const [adding, setAdding] = useState<{ file?: File; photos?: boolean }>();
   const [screen, id] = useRoute();
   const day = useToday();
   const due = dueWords(useWords(), day).length;
@@ -119,6 +119,7 @@ export function App() {
     return (
       <Import
         file={adding.file}
+        photos={adding.photos}
         close={() => swap("")}
         done={async (b) => {
           await refresh();
@@ -149,7 +150,7 @@ export function App() {
       ) : screen === "settings" ? (
         <SettingsScreen settings={settings} change={change} refresh={reload} />
       ) : (
-        <Home books={books} due={due} refresh={refresh} open={(b) => go(`read/${b}`)} bring={(file) => { setAdding({ file }); go("add"); }} />
+        <Home books={books} due={due} refresh={refresh} open={(b) => go(`read/${b}`)} bring={(from) => { setAdding(from); go("add"); }} />
       )}
     </div>
   );

@@ -14,8 +14,8 @@ interface Props {
   /** read the list of books again */
   refresh: () => Promise<void>;
   open: (id: string) => void;
-  /** a PDF, or nothing to paste a text */
-  bring: (file?: File) => void;
+  /** a PDF, photos of pages, or nothing to paste a text */
+  bring: (from: { file?: File; photos?: boolean }) => void;
 }
 
 export function Home({ books, due, refresh, open, bring }: Props) {
@@ -153,8 +153,8 @@ function Continue({ book, place, open }: { book: Book; place?: Place; open: () =
 
 const shareOf = (p?: Place) => (p?.page && p.of ? `${Math.max(1, Math.round((100 * p.page) / p.of))}% read` : "Not started yet");
 
-/** The three ways to add a book. */
-function Ways({ add, bring }: { add: (f: File) => void; bring: (f?: File) => void }) {
+/** The four ways to add a book. */
+function Ways({ add, bring }: { add: (f: File) => void; bring: Props["bring"] }) {
   const pick = (then: (f: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -170,9 +170,13 @@ function Ways({ add, bring }: { add: (f: File) => void; bring: (f?: File) => voi
       <label>
         <Icon name="file" />
         <span><b>Add a PDF</b><span className="soft">The app adds the tashkil and explains the words</span></span>
-        <input type="file" accept=".pdf,application/pdf" onChange={pick(bring)} />
+        <input type="file" accept=".pdf,application/pdf" onChange={pick((file) => bring({ file }))} />
       </label>
-      <button onClick={() => bring()}>
+      <button onClick={() => bring({ photos: true })}>
+        <Icon name="camera" />
+        <span><b>Photograph pages</b><span className="soft">The app reads the words from photos of a book</span></span>
+      </button>
+      <button onClick={() => bring({})}>
         <Icon name="paste" />
         <span><b>Paste a text</b><span className="soft">Any Arabic text that you copied</span></span>
       </button>
