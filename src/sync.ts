@@ -1,4 +1,5 @@
 import { fits, type Book, type Part } from "./book";
+import type { Edits } from "./edits";
 import type { Fixes } from "./fixes";
 import { inOrder, markId } from "./marks";
 import type { Saved } from "./saved";
@@ -61,6 +62,7 @@ export function merge(key: string, mine: unknown, theirs: unknown, base: unknown
   const kind = kindOf(key);
   if (kind === "marks") return inOrder(Object.values(joined(byMark(mine as Mark[]), byMark(theirs as Mark[]), byMark(base as Mark[]), (m) => m.at)));
   if (kind === "fixes") return joined(mine as Fixes, (theirs ?? {}) as Fixes, (base ?? {}) as Fixes, (f) => f.at);
+  if (kind === "edits") return joined(mine as Edits, (theirs ?? {}) as Edits, (base ?? {}) as Edits, (e) => e.at);
   if (theirs === undefined) return mine;
   if (kind === "word") return (mine as Saved).updated > (theirs as Saved).updated ? mine : theirs;
   if (kind === "place") return ((mine as Place).at ?? 0) > ((theirs as Place).at ?? 0) ? mine : theirs;
@@ -91,11 +93,11 @@ function* batches<T>(list: T[], size: (x: T) => number, most: number): Generator
 
 /** The book that something stored belongs to. */
 export const bookOf = (key: string) => (kindOf(key) === "part" ? key.slice(5, key.lastIndexOf(":")) : key.slice(key.indexOf(":") + 1));
-const ofBook = (key: string) => ["part", "place", "marks", "fixes"].includes(kindOf(key));
+const ofBook = (key: string) => ["part", "place", "marks", "fixes", "edits"].includes(kindOf(key));
 
 /** The names of everything here that belongs in the account. */
 async function everything(): Promise<string[]> {
-  const lists = await Promise.all(["book:", "part:", "word:", "place:", "marks:", "fixes:", "settings"].map(keysOf));
+  const lists = await Promise.all(["book:", "part:", "word:", "place:", "marks:", "fixes:", "edits:", "settings"].map(keysOf));
   return lists.flat().filter(synced);
 }
 
@@ -122,7 +124,7 @@ async function take(key: string, rev: number, theirs: unknown): Promise<boolean>
       keep = !same(next, theirs);
     }
     const more: [string, unknown][] = [[`rev:${key}`, rev]];
-    if (["marks", "fixes"].includes(kindOf(key))) more.push([`base:${key}`, theirs]);
+    if (["marks", "fixes", "edits"].includes(kindOf(key))) more.push([`base:${key}`, theirs]);
     if (await settleOne(key, note, { put: next }, keep, more)) return !same(mine, next);
   }
 }
@@ -138,7 +140,7 @@ async function takeRemoval(key: string, rev: number): Promise<boolean> {
       return false;
     }
   }
-  const mine = [...(await keysOf(`part:${id}:`)), ...(await keysOf(`rough:${id}:`)), `place:${id}`, `marks:${id}`, `fixes:${id}`, `pages:${id}`, key];
+  const mine = [...(await keysOf(`part:${id}:`)), ...(await keysOf(`rough:${id}:`)), `place:${id}`, `marks:${id}`, `fixes:${id}`, `edits:${id}`, `pages:${id}`, key];
   await write([...mine.flatMap((k): [string, unknown][] => [[k, undefined], [`dirty:${k}`, undefined], [`base:${k}`, undefined]]), [`rev:${key}`, rev]], true);
   return true;
 }
@@ -192,7 +194,7 @@ export async function sync(cloud: Cloud, user: string, { take: takeOver = false,
         if (rev == null) refused = true;
         else {
           const more: [string, unknown][] = [[`rev:${item.key}`, rev]];
-          if (["marks", "fixes"].includes(kindOf(item.key))) more.push([`base:${item.key}`, item.value]);
+          if (["marks", "fixes", "edits"].includes(kindOf(item.key))) more.push([`base:${item.key}`, item.value]);
           // changed again meanwhile: the note stays, but the version is known
           if (!(await settleOne(item.key, item.note, undefined, false, more))) {
             await write(more, true);

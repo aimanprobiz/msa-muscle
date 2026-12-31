@@ -1,4 +1,5 @@
 import { fits, splitBook, type Book, type English, type EnglishFile, type Part } from "./book";
+import type { Edits } from "./edits";
 import type { Fixes } from "./fixes";
 import type { Counted } from "./pages";
 import type { Saved } from "./saved";
@@ -74,7 +75,7 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 }
 
 /** What goes to your account. The rest, such as counted pages, is worked out on each device. */
-export const synced = (key: string) => /^(word|book|part|place|marks|fixes):|^settings$/.test(key);
+export const synced = (key: string) => /^(word|book|part|place|marks|fixes|edits):|^settings$/.test(key);
 const hearing = new Set<() => void>();
 /** Tells when something changed that sync should send. */
 export const onChange = (fn: () => void) => (hearing.add(fn), () => void hearing.delete(fn));
@@ -118,11 +119,12 @@ export async function saveBook(b: Book) {
 }
 
 /** Puts a book from a backup back, with its text, your place and your bookmarks: all of it or nothing. */
-export async function putBook(b: Book, parts: Part[], place: Place | undefined, marks: Mark[], fixes: Fixes = {}) {
+export async function putBook(b: Book, parts: Part[], place: Place | undefined, marks: Mark[], fixes: Fixes = {}, edits: Edits = {}) {
   const ops = parts.map((p, i): Op => [`part:${b.id}:${i}`, p]);
   if (place) ops.push([`place:${b.id}`, place]);
   if (marks.length) ops.push([`marks:${b.id}`, marks]);
   if (Object.keys(fixes).length) ops.push([`fixes:${b.id}`, fixes]);
+  if (Object.keys(edits).length) ops.push([`edits:${b.id}`, edits]);
   await write([...ops, [`book:${b.id}`, b]]);
 }
 
@@ -144,7 +146,7 @@ export async function saveEnglish(file: EnglishFile) {
 
 /** Removes the book with its parts and your place in it. */
 export async function removeBook(id: string, quiet = false) {
-  const names = [...(await keysOf(`part:${id}:`)), ...(await keysOf(`rough:${id}:`)), `pages:${id}`, `place:${id}`, `marks:${id}`, `fixes:${id}`, `book:${id}`];
+  const names = [...(await keysOf(`part:${id}:`)), ...(await keysOf(`rough:${id}:`)), `pages:${id}`, `place:${id}`, `marks:${id}`, `fixes:${id}`, `edits:${id}`, `book:${id}`];
   const here: Op[] = [];
   for (const k of names) if ((await read(k)) !== undefined) here.push([k, undefined]);
   await write(here, quiet);
@@ -177,6 +179,8 @@ export const loadMarks = async (book: string) => (await get<Mark[]>(`marks:${boo
 export const saveMarks = (book: string, m: Mark[]) => put(`marks:${book}`, m);
 export const loadFixes = async (book: string) => (await get<Fixes>(`fixes:${book}`)) ?? {};
 export const saveFixes = (book: string, f: Fixes) => put(`fixes:${book}`, f);
+export const loadEdits = async (book: string) => (await get<Edits>(`edits:${book}`)) ?? {};
+export const saveEdits = (book: string, e: Edits) => put(`edits:${book}`, e);
 export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
 export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);
 export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));

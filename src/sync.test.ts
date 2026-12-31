@@ -79,10 +79,12 @@ test("changes on two devices are joined", async () => {
 
   await a.saveMarks("a", [mark(1), mark(2)]); // removed 0, added 2
   await a.saveFixes("a", { x: { was: "a", word: "b", at: 1 } as never });
+  await a.saveEdits("a", { "0,0,0,1": { text: "a", at: 1 } });
   await a.keep({ ...w, interval: 3, updated: 2000 });
   await a.savePlaceAsIs("a", { chapter: 0, para: 0, word: 0, at: 5 });
   await b.saveMarks("a", [mark(0), mark(1), mark(3)]); // added 3
   await b.saveFixes("a", { y: { was: "a", word: "c", at: 2 } as never });
+  await b.saveEdits("a", { "0,1,0,1": { text: "b", at: 2 } });
   await b.keep({ ...w, interval: 9, updated: 3000 });
   await b.savePlaceAsIs("a", { chapter: 0, para: 0, word: 1, at: 9 });
   await a.sync();
@@ -91,6 +93,7 @@ test("changes on two devices are joined", async () => {
   for (const d of [a, b]) {
     expect((await d.loadMarks("a")).map((m) => m.word)).toEqual([1, 2, 3]);
     expect(Object.keys(await d.loadFixes("a")).sort()).toEqual(["x", "y"]);
+    expect(Object.keys(await d.loadEdits("a")).sort()).toEqual(["0,0,0,1", "0,1,0,1"]);
     expect((await d.listWords())[0].interval).toBe(9);
     expect((await d.loadPlace("a"))!.word).toBe(1);
     expect(await d.keysOf("dirty:")).toEqual([]);

@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mainOf, type Book, type English, type Entry, type Token } from "./book";
 import { Star } from "./Cover";
-import { arabicOf, englishOf, type PageEnglish } from "./english";
+import { EditEnglish, CopyArabic, type Editing } from "./EditEnglish";
+import { withEdits, type Edits } from "./edits";
+import { arabicOf, englishOf, partsOf, type PageEnglish } from "./english";
 import { applyFixes, type Fixes } from "./fixes";
 import { markId, useMarkPages, useMarks } from "./marks";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
@@ -9,7 +11,7 @@ import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { useRough, type RoughState } from "./useRough";
 import { savedIn, useWords } from "./saved";
 import { TextSize, THEMES } from "./Settings";
-import { loadCount, loadFixes, loadPart, loadPlace, saveCount, saveFixes, savePlace, type Mark, type Settings } from "./store";
+import { loadCount, loadEdits, loadFixes, loadPart, loadPlace, saveCount, saveFixes, savePlace, type Mark, type Settings } from "./store";
 import { TashkilTool } from "./Tools";
 import { Choice, Icon } from "./ui";
 import { WordCard } from "./WordCard";
@@ -200,7 +202,6 @@ function Waiting({ status, retry }: { status: Status; retry: () => void }) {
 /** Rough English can be badly wrong, so this says it loudly and helps to get a better translation: `arabic` is the page's text, to copy.
  * People who find it too much can shrink it to a small sign. That holds for every page, and tapping the sign opens the warning on this page only. */
 function RoughWarning({ title, arabic, small, shrink }: { title: string; arabic: string; small: boolean; shrink: () => void }) {
-  const [copied, setCopied] = useState<boolean>();
   const [open, setOpen] = useState(false);
   const sign = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
   const tapped = useRef(false);
@@ -215,23 +216,15 @@ function RoughWarning({ title, arabic, small, shrink }: { title: string; arabic:
     setOpen(to);
     if (!to && !small) shrink();
   };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(arabic);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
   const link = (to: string, name: string) => <a href={to} target="_blank" rel="noreferrer">{name}</a>;
   if (!shown) return <button ref={sign} className="sign" aria-label="Rough translation. Show the warning" onClick={() => show(true)}><Icon name="warning" />Rough translation</button>;
   return (
     <div ref={box} className="rough" role="note" tabIndex={-1}>
       <h4><Icon name="warning" />{title}</h4>
       <p>It is made by a small, simple translator, and it can even say the opposite of the Arabic.</p>
-      <p><b>For a better translation,</b> copy the Arabic and give it to an AI like {link("https://claude.ai/", "Claude")} or {link("https://chatgpt.com/", "ChatGPT")}, or to {link("https://translate.google.com/?sl=ar&tl=en", "Google Translate")}. For Quran and hadith, use a published translation.</p>
+      <p><b>For a better translation,</b> copy the Arabic and give it to an AI like {link("https://claude.ai/", "Claude")} or {link("https://chatgpt.com/", "ChatGPT")}, or to {link("https://translate.google.com/?sl=ar&tl=en", "Google Translate")}. Then tap Edit and paste the answer in. For Quran and hadith, use a published translation.</p>
       <div>
-        {arabic && <button onClick={copy}><Icon name="paste" /><span aria-live="polite">{copied ? "Copied" : copied === false ? "Couldn't copy" : "Copy this page's Arabic"}</span></button>}
+        {arabic && <CopyArabic arabic={arabic} />}
         <button className="hide" aria-label="Hide this warning" onClick={() => show(false)}>Hide</button>
       </div>
     </div>
@@ -279,7 +272,7 @@ export function Reader({ book, settings, change, close }: Props) {
   const docked = useMatch("(min-width: 1180px) and (min-height: 481px)"); // room for a panel beside the book
   const [g, setG] = useState<Geometry>();
   const [globe, setGlobe] = useState<number>(); // English is on, for the page beside this many others. It stays on when the page turns.
-  const [english, setEnglish] = useState<PageEnglish & { rough: boolean; arabic: string }>(); // of the open page
+  const [english, setEnglish] = useState<PageEnglish & { rough: boolean; arabic: string; editing?: Editing }>(); // of the open page
   const [reading, setReading] = useState<Spot>(); // the first word of the page that is shown in English
   const [slide, setSlide] = useState<number>();
   const desk = useRef<HTMLDivElement>(null);
@@ -542,6 +535,7 @@ export function Reader({ book, settings, change, close }: Props) {
       if (e.key === "Tab") setBars(true);
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement;
+      if (editing) return; // the keys are for the text
       if (e.key === "Escape") {
         setPicked(undefined);
         setPanel(undefined);
@@ -609,18 +603,32 @@ export function Reader({ book, settings, change, close }: Props) {
     setPanel(undefined);
     setGlobe(to);
   }
+  const [edits, setEdits] = useState<Edits>({});
+  const [editing, setEditing] = useState<Editing>();
+  useEffect(() => {
+    let live = true;
+    if (book.own) loadEdits(book.id).then((e) => live && setEdits(e), () => {});
+    return () => { live = false; };
+  }, [book]);
   const rough = useRough(book, texts, globe === undefined ? undefined : reading);
   useLayoutEffect(() => {
     if (globe === undefined || !texts || !own || !section || !g || !flow.current) return setEnglish(undefined);
     const words = [...flow.current.querySelectorAll<HTMLElement>("[data-word]")].filter((w) => pageOf(w, flow.current!, g) === page + side);
     const [first, last] = [spotOf(words[0]), spotOf(words[words.length - 1])];
     const heading = (c: number) => own.heads[c - sections[section].from] === page + side;
-    const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn ?? rough.of(t)?.title, heading: heading(t.chapter), paras: t.paras, entries: t.entries, english: t.english ?? rough.of(t)?.paras }));
+    const chapters = texts.map((t) => ({ chapter: t.chapter, arabic: book.chapters[t.chapter].title, title: edits[t.chapter]?.text ?? book.chapters[t.chapter].titleEn ?? rough.of(t)?.title, heading: heading(t.chapter), paras: t.paras, entries: t.entries, own: !!book.own && !t.english && !t.raw, english: t.english ?? withEdits(t, rough.of(t)?.paras, edits) }));
+    const [from, to]: [Spot, Spot] = [first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]];
     const here = texts.filter((t) => (first && last ? t.chapter >= first[0] && t.chapter <= last[0] : heading(t.chapter)));
-    setEnglish({ ...englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]), rough: !!book.own && here.some((t) => !t.english), arabic: arabicOf(chapters.map((c) => ({ ...c, title: book.chapters[c.chapter].title })), first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]) });
+    const seen = englishOf(chapters, from, to), parts = partsOf(chapters, from, to);
+    const mine = parts.filter(({ c }) => c.own).map((p) => {
+      const piece = seen.pieces.find((x) => JSON.stringify(x.part) === JSON.stringify(p.part));
+      return { part: p.part, arabic: arabicOf(p), shown: (piece?.title ?? piece?.text)?.replace(/^… | …$/g, "") };
+    });
+    const yours = seen.yours || mine.some(({ part }) => "heading" in part && !!edits[part.heading]);
+    setEnglish({ ...seen, rough: !!book.own && here.some((t) => !t.english), arabic: parts.map(arabicOf).join("\n\n"), editing: mine.length ? { parts: mine, yours } : undefined });
     const at = first ?? [here[0]?.chapter ?? texts[0]?.chapter ?? 0, 0, 0] as Spot;
     setReading((old) => (old?.join() === at.join() ? old : at));
-  }, [globe, side, texts, own, section, page, g, rough.made]);
+  }, [globe, side, texts, own, section, page, g, rough.made, edits]);
 
   // ---------- the word card ----------
 
@@ -808,18 +816,34 @@ export function Reader({ book, settings, change, close }: Props) {
                     {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={side === 1 - i} onClick={() => toggleGlobe(1 - i)}>{name}</button>)}
                   </div>
                 )}
-                {english.rough && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} arabic={english.arabic} small={settings.smallWarning} shrink={() => change({ smallWarning: true })} start={rough.start} />}
+                {english.rough && english.editing && (
+                  <button className="edit" onClick={() => setEditing(english.editing)}><Icon name="pen" />Edit</button>
+                )}
+                {english.rough && (english.missing || english.others || !english.yours) && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} arabic={english.arabic} small={settings.smallWarning} shrink={() => change({ smallWarning: true })} start={rough.start} />}
                 {english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
                 {english.missing && !english.rough && (
                   <p className="note">{english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
                 )}
                 {english.pieces.length > 0 && !english.rough && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
+                {english.editing?.yours && <p className="note">You edited the English on this page.</p>}
               </aside>
             )}
           </div>
         )}
         <div className="hidden" ref={hidden} lang="ar" dir="rtl" aria-hidden="true" />
       </div>
+
+      {editing && texts && (
+        <EditEnglish
+          book={book.id}
+          texts={texts}
+          now={editing}
+          done={(next) => {
+            if (next) setEdits(next);
+            setEditing(undefined);
+          }}
+        />
+      )}
 
       <footer className="pager">
         <button className="arrow" aria-label="Next page" disabled={atEnd} onClick={() => turn(true)}><Icon name="back" /></button>

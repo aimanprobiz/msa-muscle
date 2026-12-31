@@ -33,6 +33,14 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await button("Translate this book").waitFor();
   check(`${name}: the download is offered first`, (await english.innerText()).includes("Quran"));
   await shot("offer");
+  await button("Edit").click();
+  await page.getByLabel("English of this page").fill("Mine only.");
+  await button("Save").click();
+  await reads("Mine only");
+  check(`${name}: English can be pasted without the translator`, !/Cities/.test(await english.innerText()));
+  await button("Edit").click();
+  await button("Go back to the rough English").click();
+  await button("Translate this book").waitFor();
   let t = Date.now();
   await button("Translate this book").click();
   await reads("school");
@@ -59,16 +67,43 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await button("Previous page").click();
   await page.waitForTimeout(1500);
 
-  // it stays on the device, and nothing of it is sent to the account
+  // a better translation is pasted over the first page
+  const box = page.getByLabel("English of this page"), save = button("Save");
+  await button("Edit").click();
+  check(`${name}: the box starts with the English of the page`, /^cities\n\n.*\n\n/i.test(await box.inputValue()) && (await save.isDisabled()));
+  await shot("edit");
+  await box.press("ArrowLeft");
+  await box.fill("Towns\n\nPasted one.\n\nPasted two.");
+  await page.keyboard.press("Escape");
+  await box.waitFor({ state: "detached" });
+  await button("Edit").click();
+  check(`${name}: what you typed is still there after closing by accident`, (await box.inputValue()).startsWith("Towns"));
+  await save.click();
+  await reads("Pasted two");
+  const now = await english.innerText();
+  check(`${name}: your English takes its place, without the warning`, /Towns\s+Pasted one\.\s+Pasted two\./.test(now) && /You edited/.test(now) && !(await sign.count()));
+  await shot("edited");
+  await button("Next page").click();
+  await reads("train|student");
+  check(`${name}: the next page is still rough, and says so`, (await sign.isVisible()) && !/Pasted/.test(await english.innerText()));
+  await button("Previous page").click();
+  await page.waitForTimeout(1500);
+
+  // it stays on the device, and nothing of the rough English is sent to the account
   const keys = () => page.evaluate(() => new Promise((ok) => { const q = indexedDB.open("msa-muscle-2"); q.onsuccess = () => { const r = q.result.transaction("kv").objectStore("kv").getAllKeys(); r.onsuccess = () => { q.result.close(); ok(r.result.map(String)); }; }; }));
   const stored = await keys();
-  check(`${name}: it is kept, and not synced`, stored.some((k) => k.startsWith("rough:")) && !stored.some((k) => k.startsWith("dirty:rough")));
+  check(`${name}: it is kept, and not synced`, stored.some((k) => k.startsWith("rough:")) && !stored.some((k) => k.startsWith("dirty:rough")) && stored.some((k) => k.startsWith("dirty:edits:")));
   await page.reload();
   await page.locator('[data-para="1"] [data-word]').first().waitFor();
   await still(page);
   await ctx.setOffline(true);
   await globe.click();
+  await reads("Pasted one");
+  check(`${name}: your English is kept`, true);
+  await button("Edit").click();
+  await button("Go back to the rough English").click();
   await reads("school");
+  check(`${name}: it can go back to the rough English`, !/Pasted|Towns/.test(await english.innerText()));
   check(`${name}: it opens again without internet`, true);
   check(`${name}: the warning is still small after a restart`, (await sign.isVisible()) && !(await full()));
   check(`${name}: the next chapter isn't made yet`, !(await keys()).some((k) => /^rough:.*:1$/.test(k)));
@@ -88,7 +123,7 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await page.getByRole("button", { name: /^Options for/ }).click();
   await button("Remove from this device").click();
   await page.getByRole("heading", { name: "Welcome" }).waitFor();
-  check(`${name}: removing the book removes its English`, !(await keys()).some((k) => k.startsWith("rough:")));
+  check(`${name}: removing the book removes its English`, !(await keys()).some((k) => /^(rough|edits):/.test(k)));
   check(`${name}: no errors`, errors.length === 0, [...new Set(errors)].join(" | ").slice(0, 600));
   await ctx.close();
 });

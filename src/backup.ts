@@ -1,8 +1,9 @@
 import { checkChapters, type Book, type Part } from "./book";
+import type { Edits } from "./edits";
 import type { Fixes } from "./fixes";
 import { inOrder, markId } from "./marks";
 import { checkWords, restore, type Saved } from "./saved";
-import { hasSettings, listBooks, loadFixes, loadMarks, loadPart, loadPlace, loadSettings, listWords, putBook, saveFixes, saveMarks, savePlaceAsIs, saveSettings, type Mark, type Place, type Settings } from "./store";
+import { hasSettings, listBooks, loadEdits, loadFixes, loadMarks, loadPart, loadPlace, loadSettings, listWords, putBook, saveEdits, saveFixes, saveMarks, savePlaceAsIs, saveSettings, type Mark, type Place, type Settings } from "./store";
 
 /** Everything on this device in one file, and back again. Bringing it back only adds: nothing on the device is lost. */
 
@@ -14,6 +15,8 @@ interface Kept {
   marks: Mark[];
   /** words you corrected. Backups from before 31 December 2026 have none. */
   fixes?: Fixes;
+  /** English you wrote or pasted in. Backups from before 1 January 2027 can have none. */
+  edits?: Edits;
 }
 interface Backup {
   settings?: Settings;
@@ -36,7 +39,7 @@ export async function makeBackup(): Promise<Blob> {
         parts.push(part);
       }
     }
-    const kept: Kept = { book, parts, place: await loadPlace(book.id), marks: await loadMarks(book.id), fixes: await loadFixes(book.id) };
+    const kept: Kept = { book, parts, place: await loadPlace(book.id), marks: await loadMarks(book.id), fixes: await loadFixes(book.id), edits: await loadEdits(book.id) };
     pieces.push((n ? "," : "") + JSON.stringify(kept));
   }
   return new Blob([...pieces, "]}"], { type: "application/json" });
@@ -46,11 +49,12 @@ const isNumber = (n: unknown) => typeof n === "number" && Number.isFinite(n);
 const spot = (p: Partial<Mark> | null | undefined) => !!p && isNumber(p.chapter) && isNumber(p.para);
 
 function checkKept(k: Partial<Kept> | null): boolean {
-  const { book, parts, place, marks, fixes = {} } = k ?? {};
+  const { book, parts, place, marks, fixes = {}, edits = {} } = k ?? {};
   if (!book || book.format !== "msa-muscle-book" || typeof book.id !== "string" || typeof book.title !== "string" || !Array.isArray(book.entries)) return false;
   if (!Array.isArray(parts) || !Array.isArray(marks) || !checkChapters(book.chapters)) return false;
   if ((book.own || book.split) && parts.length !== book.chapters.length) return false;
   if (!fixes || typeof fixes !== "object" || !Object.values(fixes).every((f) => typeof f?.was === "string" && typeof f.word === "string" && isNumber(f.at) && (f.gloss === undefined || typeof f.gloss === "string"))) return false;
+  if (!edits || typeof edits !== "object" || !Object.values(edits).every((e) => typeof e?.text === "string" && isNumber(e.at))) return false;
   const whole = parts.every((p) => Array.isArray(p?.raw) && p.raw.every((r) => typeof r === "string") && (!p.paras || (Array.isArray(p.entries) && checkChapters([{ title: "", paras: p.paras }]))));
   return whole && (!place || spot(place)) && marks.every((m) => spot(m) && isNumber(m.word) && typeof m.text === "string");
 }
@@ -75,7 +79,7 @@ const sameText = (a: Book, b: Book) => a.chapters.length === b.chapters.length &
 export interface Restored {
   words: number;
   books: number;
-  /** books that were here already, and got a later place, more bookmarks or corrections */
+  /** books that were here already, and got a later place, more bookmarks, corrections or English of your own */
   updated: number;
 }
 
@@ -84,10 +88,10 @@ export async function restoreBackup(b: Backup): Promise<Restored> {
   const out: Restored = { words: 0, books: 0, updated: 0 };
   const fresh = !(await hasSettings());
   const here = new Map((await listBooks()).map((x) => [x.id, x]));
-  for (const { book, parts, place, marks, fixes = {} } of b.books) {
+  for (const { book, parts, place, marks, fixes = {}, edits = {} } of b.books) {
     const mine = here.get(book.id);
     if (!mine) {
-      await putBook(book, parts, place, marks, fixes);
+      await putBook(book, parts, place, marks, fixes, edits);
       out.books++;
     } else if (sameText(mine, book)) {
       const [was, old] = [await loadPlace(book.id), await loadMarks(book.id)];
@@ -99,7 +103,10 @@ export async function restoreBackup(b: Backup): Promise<Restored> {
       const own = await loadFixes(book.id);
       const newer = Object.entries(fixes).filter(([key, f]) => f.at > (own[key]?.at ?? 0));
       if (newer.length) await saveFixes(book.id, { ...own, ...Object.fromEntries(newer) });
-      if (later || more.length || newer.length) out.updated++;
+      const written = await loadEdits(book.id);
+      const added = Object.entries(edits).filter(([key, e]) => e.at > (written[key]?.at ?? 0));
+      if (added.length) await saveEdits(book.id, { ...written, ...Object.fromEntries(added) });
+      if (later || more.length || newer.length || added.length) out.updated++;
     }
   }
   out.words = await restore(b.words);
