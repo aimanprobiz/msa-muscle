@@ -20,9 +20,9 @@ await run(4182, async ({ app, browser, check, name, options }) => {
   await page.getByText("Add a PDF", { exact: true }).waitFor();
   await shot("shelf");
   await add(scan);
-  await page.getByRole("alert").waitFor();
-  check(`${name}: a scan is explained`, (await page.getByRole("alert").innerText()).includes("scan"));
-  await page.getByText("Back to Home").click();
+  await page.getByRole("heading", { name: "Read this scan" }).waitFor();
+  check(`${name}: a scan is noticed`, true);
+  await page.getByRole("button", { name: "Cancel" }).click();
 
   let t = Date.now();
   await add(pdf);

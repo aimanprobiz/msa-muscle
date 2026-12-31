@@ -1,22 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Book } from "./book";
 import { tokenize } from "./prep/arabic";
 import { checkPages } from "./prep/desk";
 import { joinPages, toParts } from "./prep/layout";
 import { drawPage, openPdf, PdfError, type Opened } from "./prep/pdf";
+import { readScan, type Reading } from "./prep/read-scan";
 import { saveBook, savePart } from "./store";
 
 /** Above this share of words that the dictionary doesn't know, the PDF's own text is damaged. Good books stay near 2%. */
 const POOR = 0.08;
-const isPoor = (p: Page) => p.words >= 20 && p.unknown.length > POOR * p.words;
+/** In a scan the list also holds words that the readings disagreed on. */
+const POOR_SCAN = 0.25;
+const isPoor = (p: Page) => p.words >= 20 && p.unknown.length > (p.scanned ? POOR_SCAN : POOR) * p.words;
 
 const CREDITS = "Tashkil by CATT (Apache 2.0). Word data from Camel Morph MSA, CAMeL Lab (CC BY 4.0). Both were added automatically on this device and can be wrong.";
+const SCANNED = " The text was read from pictures of the pages by Tesseract (Apache 2.0), so some words can be misread.";
 
 interface Page {
   text: string;
   words: number;
   unknown: string[];
+  /** read from a picture */
+  scanned?: boolean;
 }
+
+/** What reading a page takes, before the first page has shown it. */
+const minutes = (s: number) => (s < 50 ? "less than a minute" : `about ${Math.max(1, Math.round(s / 60))} ${Math.round(s / 60) <= 1 ? "minute" : "minutes"}`);
 
 interface Props {
   /** the PDF, or nothing to paste a text */
@@ -34,6 +43,11 @@ export function Import({ file, close, done }: Props) {
   const [at, setAt] = useState(0);
   const [range, setRange] = useState<[number, number]>([1, 1]);
   const [saving, setSaving] = useState(false);
+  /** the pages are pictures: choose which to read */
+  const [scan, setScan] = useState(false);
+  const [reading, setReading] = useState<{ news: string; share: number; some: boolean }>();
+  const job = useRef<Reading>(undefined);
+  useEffect(() => () => job.current?.stop(false), []);
 
   useEffect(() => {
     if (!file) return;
@@ -45,9 +59,12 @@ export function Import({ file, close, done }: Props) {
       doc = got.doc;
       if (!live) return void doc.loadingTask.destroy();
       if (got.arabic < 20 * Math.min(got.pages.length, 10)) {
-        setError(
-          "The app found almost no Arabic text in this PDF. It is probably a scan, which means its pages are pictures. The app can't read scans yet. A PDF whose words you can select and copy will work.",
-        );
+        setTitle(got.title);
+        setPages(got.pages.map(() => ({ text: "", words: 0, unknown: [] })));
+        setRange([1, got.pages.length]);
+        setPdf(got);
+        setScan(true);
+        setStep("");
         return;
       }
       say("Checking the words…");
@@ -74,6 +91,40 @@ export function Import({ file, close, done }: Props) {
     };
   }, [file]);
 
+  const readPages = useCallback(async () => {
+    if (!pdf) return;
+    const [first, last] = range;
+    const all = last - first + 1;
+    let began = 0;
+    setError(undefined);
+    setReading({ news: "Getting ready…", share: 0, some: false });
+    const mine = (job.current = readScan(pdf.doc, first, last, (n) => {
+      if ("download" in n) return setReading({ news: `Downloading the page reader, only this once… ${Math.round(n.download * 100)}%`, share: 0, some: false });
+      // the first page also waits for the download, so the time is measured from there
+      if (n.read === 1) began = Date.now();
+      const left = n.read > 2 ? `, ${minutes(((Date.now() - began) / 1000 / (n.read - 1)) * (all - n.read))} left` : "";
+      setReading({ news: `Read ${n.read} of ${all} ${all === 1 ? "page" : "pages"}${n.read < all ? left : ""}`, share: n.read / all, some: true });
+    }));
+    try {
+      const got = await mine.pages;
+      const checked = await checkPages(got.map((p) => p.paras), undefined, true);
+      const gap = got.findIndex((p) => p.missing);
+      setPages((old) => old.map((p, i) => {
+        const k = i - first + 1;
+        if (!got[k] || got[k].missing) return p;
+        return { ...checked[k], unknown: [...new Set([...got[k].doubt, ...checked[k].unknown])], scanned: true };
+      }));
+      setRange([first, first + (gap < 0 ? got.length : Math.max(1, gap)) - 1]);
+      setAt(first - 1);
+      setScan(false);
+    } catch (e) {
+      if (e === "stopped") return;
+      setError(e === "download" ? "The page reader couldn't be downloaded. Connect to the internet and try again. The app needs this download only once." : "The pages couldn't be read. Try fewer pages at a time.");
+    } finally {
+      setReading(undefined);
+    }
+  }, [pdf, range]);
+
   const chosen = useMemo(() => pages.slice(range[0] - 1, Math.max(range[0], range[1])), [pages, range]);
   const poor = useMemo(() => chosen.filter(isPoor).length, [chosen]);
   const words = useMemo(() => chosen.reduce((n, p) => n + tokenize(p.text).length, 0), [chosen]);
@@ -85,7 +136,7 @@ export function Import({ file, close, done }: Props) {
     try {
       const book: Book = {
         format: "msa-muscle-book", version: 1, own: true, id: `own-${crypto.randomUUID()}`,
-        title: title.trim() || parts[0].title, credits: CREDITS, entries: [],
+        title: title.trim() || parts[0].title, credits: CREDITS + (chosen.some((p) => p.scanned) ? SCANNED : ""), entries: [],
         chapters: parts.map((p) => ({ title: p.title, paras: [] })),
       };
       for (const [i, p] of parts.entries()) await savePart(book.id, i, { raw: p.paras });
@@ -105,6 +156,37 @@ export function Import({ file, close, done }: Props) {
         <h1>{file?.name}</h1>
         {error ? <p role="alert" className="error">{error}</p> : <p className="lead" role="status">{step}</p>}
         <button className="line" onClick={close}>{error ? "Back to Home" : "Cancel"}</button>
+      </main>
+    );
+  }
+
+  if (scan && pdf) {
+    return (
+      <main className="import scan">
+        <div className="bar"><button className="line" onClick={() => (reading ? job.current?.stop(false) : close())}>Cancel</button></div>
+        <h1>Read this scan</h1>
+        <p className="lead">
+          The pages of this PDF are pictures. The app can read the words from them on this device. Expect some misread words, mostly in old print and in text with full tashkil. You can compare each page with its picture afterwards.
+        </p>
+        {reading ? (
+          <div className="reading">
+            <p role="status">{reading.news}</p>
+            <div className="progress"><i style={{ width: `${100 * reading.share}%` }} /></div>
+            <p className="soft">Keep this page open while the app reads.</p>
+            {reading.some && <button className="line" onClick={() => job.current?.stop(true)}>Stop and use these pages</button>}
+          </div>
+        ) : (
+          <>
+            <div className="fields">
+              <Num label="First page" value={range[0]} max={pages.length} set={(n) => { setRange([n, Math.max(n, range[1])]); setAt(n - 1); }} />
+              <Num label="Last page" value={range[1]} max={pages.length} set={(n) => { setRange([Math.min(n, range[0]), n]); setAt(n - 1); }} />
+            </div>
+            <p className="soft">A page takes a few seconds on a computer and longer on a phone, so a long book is best read a chapter at a time.</p>
+            {error && <p role="alert" className="error">{error}</p>}
+            <button className="main" onClick={readPages}>Read {range[1] - range[0] + 1} {range[0] === range[1] ? "page" : "pages"}</button>
+          </>
+        )}
+        <PageImage pdf={pdf} n={at + 1} />
       </main>
     );
   }
@@ -134,7 +216,8 @@ export function Import({ file, close, done }: Props) {
       </div>
       {poor > 0 && (
         <p className="poor">
-          {poor === 1 ? "One page has" : `${poor} of ${chosen.length} pages have`} many words that look wrong. The text inside this PDF is damaged there, as happens with scanned books, so check those pages or choose others.
+          {poor === 1 ? "One page has" : `${poor} of ${chosen.length} pages have`} many words that look wrong. {chosen.some((p) => p.scanned) ? "The pictures are hard to read there" : "The text inside this PDF is damaged there, as happens with scanned books"}, so check those pages or choose others.{" "}
+          {pdf && !chosen.some((p) => p.scanned) && <button className="line" onClick={() => setScan(true)}>Read the pictures instead</button>}
         </p>
       )}
       {error && <p role="alert" className="error">{error}</p>}
@@ -159,7 +242,7 @@ export function Import({ file, close, done }: Props) {
           />
           {page.unknown.length > 0 && (
             <p className="look">
-              Not in the dictionary, so check them first. Names are often fine:{" "}
+              {page.scanned ? "Check these words first, since they may be misread:" : "Not in the dictionary, so check them first. Names are often fine:"}{" "}
               <bdi lang="ar" dir="rtl" className="ar">{page.unknown.filter((w) => page.text.includes(w)).join("، ")}</bdi>
             </p>
           )}

@@ -1,12 +1,13 @@
 import type { Book, Entry, Part } from "../book";
 import { loadPart, savePart } from "../store";
 import type { Checked } from "./repair";
+import type { Seen } from "./scan";
 import type { Job, News } from "./worker";
 
 /** Hands work to the background worker, and keeps going through a book until every chapter is ready. */
 
 export type Status = { stage: "wait" | "download" | "work"; share: number } | { stage: "ready" } | { stage: "failed"; why: "download" | "work" };
-type Ask = { check: string[][] } | { prepare: string[] } | { explain: string };
+type Ask = { check: string[][]; whole?: boolean } | { prepare: string[] } | { explain: string } | { settle: Seen[][] };
 
 let worker: Worker | undefined;
 let jobs = 0;
@@ -44,7 +45,10 @@ function ask<T>(job: Ask, news?: (n: { stage: "download" | "work"; share: number
   });
 }
 
-export const checkPages = (pages: string[][], news?: (n: { stage: "download" | "work"; share: number }) => void) => ask<Checked[]>({ check: pages }, news);
+export const checkPages = (pages: string[][], news?: (n: { stage: "download" | "work"; share: number }) => void, whole = false) => ask<Checked[]>({ check: pages, whole }, news);
+
+/** The best text from several readings of a scanned page. */
+export const settlePage = (readings: Seen[][]) => ask<Seen[]>({ settle: readings });
 
 /** What the dictionary says about one word with its tashkil. */
 export const explainWord = (word: string) => ask<{ entry?: Entry; doubt: boolean }>({ explain: word });

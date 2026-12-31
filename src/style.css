@@ -209,6 +209,12 @@ mark { background: var(--wash); color: inherit; border-radius: 6px; box-shadow: 
 .sides textarea { margin-top: 0; min-height: 45dvh; }
 .look { color: var(--soft); margin: 0.75rem 0 0; }
 .look .ar { font-size: 1.35rem; color: var(--amber); }
+.scan .fields + .soft, .scan .main, .scan .sheet, .poor .line { margin-top: 1rem; }
+.scan .sheet { max-width: 30rem; }
+.poor .line { display: flex; }
+.reading { display: grid; gap: 0.75rem; max-width: 30rem; justify-items: start; }
+.reading p { margin: 0; }
+.reading .progress { width: 100%; }
 .waiting { font: 1rem/1.5 "Figtree Variable", system-ui, sans-serif; color: var(--soft); background: var(--field); border-radius: 12px; padding: 0.75rem 1rem; margin: 0 0 1.5rem; }
 .waiting .line { display: flex; margin-top: 0.5rem; background: var(--sheet); }
 

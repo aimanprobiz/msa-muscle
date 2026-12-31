@@ -83,14 +83,15 @@ export class Repair {
     return cuts.reverse();
   }
 
-  check(paras: string[]): Checked {
+  /** `whole` says that the gaps between words can be trusted, as in a scan that was just read. */
+  check(paras: string[], whole = false): Checked {
     const lines = paras.map((p) => {
       const toks = tokenize(p);
       return { p, toks, ws: toks.map((t) => this.swapped(t.src)) };
     });
     const all = lines.flatMap((l) => l.ws);
     const strange = all.filter((w) => this.cost(w) >= UNKNOWN).length;
-    const cut = strange > 0.05 * all.length;
+    const cut = !whole && strange > 0.05 * all.length;
     const join = strange > 0.3 * all.length ? 0 : 4; // in a page with little damage most gaps are real
     const out: string[] = [];
     let words = 0;

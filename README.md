@@ -3,8 +3,9 @@
 Read Arabic books with every word explained. Works offline once a book is loaded.
 
 - `src/` the app: React and TypeScript. Books, settings and your place are kept in the browser's own storage.
-- `src/prep/` prepares a PDF or pasted text on the device: reads the PDF, repairs its text, adds tashkil and word details.
-- `src/tools/` holds the dictionary and the tashkil model, fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
+- `src/prep/` prepares a PDF, a scan or pasted text on the device: reads the PDF, repairs its text, adds tashkil and word details.
+- `src/prep/scan.ts` reads scans: it removes the tashkil from the picture, reads the page four ways, and lets the dictionary settle where they differ.
+- `src/tools/` holds the dictionary, the tashkil model and the letters for scans (`letters.bin` is `ara` from tesseract-ocr/tessdata_fast, `letters2.bin` from npm's @tesseract.js-data/ara 4.0.0_best_int), fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
 - `src/prep/quran.ts` turns Quran spelling into the spelling that the dictionary knows. The page still shows the word as it was written. Its twin is `prepare/quran.py`, and `python prepare/quran.py` checks that both agree on the examples in `prepare/quran.json`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
 - `src/saved.ts` holds the words you save and decides when each one comes back.
@@ -48,4 +49,4 @@ Prepared books are not part of the app or this repository: load them with "Add a
 
 ## Credits
 
-Tashkil: CATT (Apache 2.0), made smaller for the browser. PDF reading: pdf.js (Apache 2.0). Model engine: ONNX Runtime Web (MIT). Word data: Camel Morph MSA, CAMeL Lab (CC BY 4.0). Font: Scheherazade New (OFL).
+Tashkil: CATT (Apache 2.0), made smaller for the browser. PDF reading: pdf.js (Apache 2.0). Scan reading: Tesseract and its Arabic letters (Apache 2.0). Model engine: ONNX Runtime Web (MIT). Word data: Camel Morph MSA, CAMeL Lab (CC BY 4.0). Font: Scheherazade New (OFL).

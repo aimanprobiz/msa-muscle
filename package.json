@@ -16,7 +16,8 @@
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js-core": "^6.1.2"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
