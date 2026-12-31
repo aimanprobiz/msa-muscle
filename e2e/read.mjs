@@ -212,11 +212,48 @@ await start(4181, async ({ app, browser, check, name, options }) => {
       check(`${name}: the other page can be read in English too`, (await english.innerText()) !== right);
     }
     await shot("english-last");
-    await page.keyboard.press("PageDown");
+    // turning the page stays in English, whichever way it is turned
+    const box = await page.locator(".stage").boundingBox();
+    const edge = (share) => page.mouse.click(box.x + box.width * share, box.y + box.height * 0.6);
+    const swipe = (way) => page.locator(".english").evaluate((e, way) => {
+      const at = (type, x) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", clientX: x, clientY: 400 }));
+      at("pointerdown", 200);
+      at("pointerup", 200 + way * 120);
+    }, way);
+    const next = page.getByRole("button", { name: "Next page" }), previous = page.getByRole("button", { name: "Previous page" });
+    const origin = await label(), seen = [await english.innerText()];
+    const ways = [["the button", () => next.click(), () => previous.click()], ["a key", () => page.keyboard.press("PageDown"), () => page.keyboard.press("PageUp")], ["a tap at the edge", () => edge(0.08), () => edge(0.92)], ["a swipe", () => swipe(1), () => swipe(-1)]];
+    for (const [how, ahead, back] of ways) {
+      await ahead();
+      await still(page);
+      const there = await english.innerText();
+      const moved = (await label()) !== origin;
+      await globes.first().click();
+      const closed = (await english.count()) === 0;
+      await globes.first().click();
+      if (name === "computer") await button("Left page").click();
+      check(`${name}: ${how} opens the next page in English`, moved && closed && there !== seen[0] && there === (await english.innerText()), there.slice(0, 60).replaceAll("\n", " / "));
+      if (how === "the button") await shot("english-next");
+      await back();
+      await still(page);
+      check(`${name}: ${how} goes back in English`, (await label()) === origin && (await english.innerText()) === seen[0]);
+    }
+    let turns = 0;
+    for (; turns < 12 && (await next.isEnabled()); turns++) {
+      await next.click();
+      await still(page);
+      if ((await english.count()) !== 1) break;
+    }
+    check(`${name}: English stays on into other chapters`, (await english.count()) === 1, `${turns} turns, ${await label()}`);
+    await button("Contents").click();
+    await page.keyboard.press("Escape");
+    check(`${name}: closing the contents keeps the English`, (await english.count()) === 1);
+    await button("Contents").click();
+    await page.locator(".contents .toc button:not(.more)").first().click();
     await still(page);
-    check(`${name}: the next page opens in Arabic`, (await english.count()) === 0);
-    await page.keyboard.press("PageUp");
-    await still(page);
+    check(`${name}: a chapter from the contents opens in English`, (await english.innerText()).includes(start.slice(0, 40)) || name === "computer");
+    await page.keyboard.press("Escape");
+    check(`${name}: Escape goes back to the Arabic`, (await english.count()) === 0);
   }
 
   // the place is kept, through a change of size and without internet
