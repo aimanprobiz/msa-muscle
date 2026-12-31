@@ -197,9 +197,24 @@ function Waiting({ status, retry }: { status: Status; retry: () => void }) {
   );
 }
 
-/** Rough English can be badly wrong, so this says it loudly and helps to get a better translation: `arabic` is the page's text, to copy. */
-function RoughWarning({ title, arabic }: { title: string; arabic: string }) {
+/** Rough English can be badly wrong, so this says it loudly and helps to get a better translation: `arabic` is the page's text, to copy.
+ * People who find it too much can shrink it to a small sign. That holds for every page, and tapping the sign opens the warning on this page only. */
+function RoughWarning({ title, arabic, small, shrink }: { title: string; arabic: string; small: boolean; shrink: () => void }) {
   const [copied, setCopied] = useState<boolean>();
+  const [open, setOpen] = useState(false);
+  const sign = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
+  const tapped = useRef(false);
+  const shown = open || !small;
+  // the button that was tapped is gone, so the keyboard goes on from what took its place
+  useEffect(() => {
+    if (tapped.current) (shown ? box : sign).current?.focus({ preventScroll: true });
+    tapped.current = false;
+  }, [shown]);
+  const show = (to: boolean) => {
+    tapped.current = true;
+    setOpen(to);
+    if (!to && !small) shrink();
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(arabic);
@@ -209,20 +224,24 @@ function RoughWarning({ title, arabic }: { title: string; arabic: string }) {
     }
   };
   const link = (to: string, name: string) => <a href={to} target="_blank" rel="noreferrer">{name}</a>;
+  if (!shown) return <button ref={sign} className="sign" aria-label="Rough translation. Show the warning" onClick={() => show(true)}><Icon name="warning" />Rough translation</button>;
   return (
-    <div className="rough" role="note">
+    <div ref={box} className="rough" role="note" tabIndex={-1}>
       <h4><Icon name="warning" />{title}</h4>
       <p>It is made by a small, simple translator, and it can even say the opposite of the Arabic.</p>
       <p><b>For a better translation,</b> copy the Arabic and give it to an AI like {link("https://claude.ai/", "Claude")} or {link("https://chatgpt.com/", "ChatGPT")}, or to {link("https://translate.google.com/?sl=ar&tl=en", "Google Translate")}. For Quran and hadith, use a published translation.</p>
-      {arabic && <button onClick={copy}><Icon name="paste" /><span aria-live="polite">{copied ? "Copied" : copied === false ? "Couldn't copy" : "Copy this page's Arabic"}</span></button>}
+      <div>
+        {arabic && <button onClick={copy}><Icon name="paste" /><span aria-live="polite">{copied ? "Copied" : copied === false ? "Couldn't copy" : "Copy this page's Arabic"}</span></button>}
+        <button className="hide" aria-label="Hide this warning" onClick={() => show(false)}>Hide</button>
+      </div>
     </div>
   );
 }
 
 /** Above rough English: how far it is, and that it is only rough. */
-function Rough({ state, missing, waiting, arabic, start }: { state: RoughState; missing: boolean; waiting: boolean; arabic: string; start: () => void }) {
+function Rough({ state, missing, waiting, start, ...warn }: { state: RoughState; missing: boolean; waiting: boolean; arabic: string; small: boolean; shrink: () => void; start: () => void }) {
   if (waiting) return <p className="note" role="status">The English can be made once this chapter has its tashkil.</p>;
-  const warning = <RoughWarning key={arabic} title="Warning: this translation can be wrong" arabic={arabic} />;
+  const warning = <RoughWarning key={warn.arabic} title="Warning: this translation can be wrong" {...warn} />;
   if (!missing) return warning;
   if (state.stage === "ask") {
     return (
@@ -230,7 +249,7 @@ function Rough({ state, missing, waiting, arabic, start }: { state: RoughState; 
         <h3>Rough English</h3>
         <p>This book came without English. The app can translate it on this device, for free. It downloads about 28 MB first, only this once.</p>
         <button className="main" onClick={start}>Translate this book</button>
-        <RoughWarning key={arabic} title="Warning: the result can be wrong" arabic={arabic} />
+        <RoughWarning key={warn.arabic} title="Warning: the result can be wrong" {...warn} />
       </div>
     );
   }
@@ -789,7 +808,7 @@ export function Reader({ book, settings, change, close }: Props) {
                     {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={side === 1 - i} onClick={() => toggleGlobe(1 - i)}>{name}</button>)}
                   </div>
                 )}
-                {english.rough && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} arabic={english.arabic} start={rough.start} />}
+                {english.rough && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} arabic={english.arabic} small={settings.smallWarning} shrink={() => change({ smallWarning: true })} start={rough.start} />}
                 {english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
                 {english.missing && !english.rough && (
                   <p className="note">{english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>

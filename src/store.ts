@@ -39,9 +39,11 @@ export interface Settings {
   front: "word" | "sentence";
   /** word details show how the word is built, not only its meaning */
   deep: boolean;
+  /** the warning on rough English is only a small sign, until it is tapped */
+  smallWarning: boolean;
 }
 
-export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false };
+export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false, smallWarning: false };
 
 let opening: Promise<IDBDatabase> | undefined;
 

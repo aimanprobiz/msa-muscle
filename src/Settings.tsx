@@ -35,6 +35,7 @@ export function SettingsScreen({ settings, change, refresh }: Change & { refresh
         <p className="ar sample" lang="ar" dir="rtl" style={{ fontSize: settings.size }}>{settings.tashkil ? "طَلَبُ الْعِلْمِ فَرِيضَةٌ" : "طلب العلم فريضة"}</p>
         <TextSize settings={settings} change={change} />
         <Switch label="Tashkil" on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
+        <Switch label="Full warning on rough English" on={!settings.smallWarning} set={(full) => change({ smallWarning: !full })} />
         <Choice name="theme" legend="Default look" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
         <p className="soft small">The app opens in this look every time. Automatic follows your phone or computer.</p>
       </section>

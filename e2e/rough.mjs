@@ -44,10 +44,18 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await button("Copied").waitFor();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   check(`${name}: the page's Arabic can be copied`, copied.startsWith("المدن\n\nتتوسع المدن الحديثة") && copied.length < 1500, copied.slice(0, 40));
+  const sign = button("Rough translation. Show the warning"), full = () => page.locator(".rough").count();
+  await button("Hide this warning").click();
+  await sign.waitFor();
+  check(`${name}: the warning shrinks, and the English stays`, !(await full()) && /school/.test(await english.innerText()));
+  await shot("small");
+  await sign.click();
+  check(`${name}: its sign opens it again`, (await full()) === 1);
   const first = await english.innerText();
   await button("Next page").click();
   await reads("train|student");
   check(`${name}: the next page is in English too`, (await english.innerText()) !== first);
+  check(`${name}: on the next page the warning is small again`, (await sign.isVisible()) && !(await full()));
   await button("Previous page").click();
   await page.waitForTimeout(1500);
 
@@ -62,6 +70,7 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await globe.click();
   await reads("school");
   check(`${name}: it opens again without internet`, true);
+  check(`${name}: the warning is still small after a restart`, (await sign.isVisible()) && !(await full()));
   check(`${name}: the next chapter isn't made yet`, !(await keys()).some((k) => /^rough:.*:1$/.test(k)));
   await button("Contents").click();
   t = Date.now();
@@ -70,6 +79,12 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   check(`${name}: another chapter is translated without internet`, true, `${Date.now() - t} ms`);
   await ctx.setOffline(false);
   await button("Home").click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const all = page.getByRole("switch", { name: "Full warning on rough English" });
+  check(`${name}: Settings can bring it back`, (await all.getAttribute("aria-checked")) === "false");
+  await all.click();
+  check(`${name}: and it is on again`, (await all.getAttribute("aria-checked")) === "true");
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: /^Options for/ }).click();
   await button("Remove from this device").click();
   await page.getByRole("heading", { name: "Welcome" }).waitFor();
