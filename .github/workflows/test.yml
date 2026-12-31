@@ -30,10 +30,10 @@ jobs:
           npx vite preview --port 4300 --strictPort &
           curl -s --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:4300/
           pids=()
-          for t in read review english quran correct listen scan photo sync; do node e2e/$t.mjs > $t.log 2>&1 & pids+=($!); done
+          for t in read review english quran correct listen scan photo rough sync; do node e2e/$t.mjs > $t.log 2>&1 & pids+=($!); done
           failed=0
           for p in "${pids[@]}"; do wait "$p" || failed=1; done
-          cat read.log review.log english.log quran.log correct.log listen.log scan.log photo.log sync.log
+          cat read.log review.log english.log quran.log correct.log listen.log scan.log photo.log rough.log sync.log
           exit $failed
         env:
           APP: http://localhost:4300/

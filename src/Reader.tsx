@@ -6,6 +6,7 @@ import { applyFixes, type Fixes } from "./fixes";
 import { markId, useMarkPages, useMarks } from "./marks";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
+import { useRough, type RoughState } from "./useRough";
 import { savedIn, useWords } from "./saved";
 import { TextSize, THEMES } from "./Settings";
 import { loadCount, loadFixes, loadPart, loadPlace, saveCount, saveFixes, savePlace, type Mark, type Settings } from "./store";
@@ -196,6 +197,36 @@ function Waiting({ status, retry }: { status: Status; retry: () => void }) {
   );
 }
 
+/** Above rough English: how far it is, and that it is only rough. */
+function Rough({ state, missing, waiting, start }: { state: RoughState; missing: boolean; waiting: boolean; start: () => void }) {
+  if (waiting) return <p className="note" role="status">The English can be made once this chapter has its tashkil.</p>;
+  const warning = <p className="rough"><b>Rough translation.</b> It was made automatically and can be wrong. Don't rely on it for Quran, hadith or old texts.</p>;
+  if (!missing) return warning;
+  if (state.stage === "ask") {
+    return (
+      <div className="offer">
+        <h3>Rough English</h3>
+        <p>This book came without English. The app can translate it on this device, for free. It downloads about 28 MB first, only this once.</p>
+        <p>The result is only rough. Don't rely on it for Quran, hadith or old texts.</p>
+        <button className="main" onClick={start}>Translate this book</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {warning}
+      {state.stage === "failed" ? (
+        <div className="offer" role="alert">
+          <p>{state.why === "download" ? "The translator couldn't be downloaded. Connect to the internet and try again. The app needs this download only once." : "This page couldn't be translated on this device."}</p>
+          <button className="line" onClick={start}>Try again</button>
+        </div>
+      ) : (
+        <p className="note" role="status">{state.stage === "download" ? `Downloading the translator, only this once… ${Math.round(state.share * 100)}%` : "Translating this page…"}</p>
+      )}
+    </>
+  );
+}
+
 export function Reader({ book, settings, change, close }: Props) {
   const sections = useMemo(() => sectionsOf(book), [book]);
   const [section, setSection] = useState<number>();
@@ -207,7 +238,8 @@ export function Reader({ book, settings, change, close }: Props) {
   const docked = useMatch("(min-width: 1180px) and (min-height: 481px)"); // room for a panel beside the book
   const [g, setG] = useState<Geometry>();
   const [globe, setGlobe] = useState<number>(); // English is on, for the page beside this many others. It stays on when the page turns.
-  const [english, setEnglish] = useState<PageEnglish>(); // of the open page
+  const [english, setEnglish] = useState<PageEnglish & { rough: boolean }>(); // of the open page
+  const [reading, setReading] = useState<Spot>(); // the first word of the page that is shown in English
   const [slide, setSlide] = useState<number>();
   const desk = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -536,14 +568,18 @@ export function Reader({ book, settings, change, close }: Props) {
     setPanel(undefined);
     setGlobe(to);
   }
+  const rough = useRough(book, texts, globe === undefined ? undefined : reading);
   useLayoutEffect(() => {
     if (globe === undefined || !texts || !own || !section || !g || !flow.current) return setEnglish(undefined);
     const words = [...flow.current.querySelectorAll<HTMLElement>("[data-word]")].filter((w) => pageOf(w, flow.current!, g) === page + side);
     const [first, last] = [spotOf(words[0]), spotOf(words[words.length - 1])];
     const heading = (c: number) => own.heads[c - sections[section].from] === page + side;
-    const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn, heading: heading(t.chapter), paras: t.paras, entries: t.entries, english: t.english }));
-    setEnglish(englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]));
-  }, [globe, side, texts, own, section, page, g]);
+    const chapters = texts.map((t) => ({ chapter: t.chapter, title: book.chapters[t.chapter].titleEn ?? rough.of(t)?.title, heading: heading(t.chapter), paras: t.paras, entries: t.entries, english: t.english ?? rough.of(t)?.paras }));
+    const here = texts.filter((t) => (first && last ? t.chapter >= first[0] && t.chapter <= last[0] : heading(t.chapter)));
+    setEnglish({ ...englishOf(chapters, first ?? [Infinity, 0, 0], last ?? [-1, 0, 0]), rough: !!book.own && here.some((t) => !t.english) });
+    const at = first ?? [here[0]?.chapter ?? texts[0]?.chapter ?? 0, 0, 0] as Spot;
+    setReading((old) => (old?.join() === at.join() ? old : at));
+  }, [globe, side, texts, own, section, page, g, rough.made]);
 
   // ---------- the word card ----------
 
@@ -667,8 +703,8 @@ export function Reader({ book, settings, change, close }: Props) {
       <div className="head"><h2>Text</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
       <TextSize settings={settings} change={change} />
       <Choice name="theme" legend="Default look" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
-      {(book.source || book.credits) && (
-        <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}</p>
+      {(book.source || book.credits || book.own) && (
+        <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}{book.own && " Rough English by the Firefox translation model (MPL 2.0), made on this device."}</p>
       )}
     </div>
   ) : undefined;
@@ -683,7 +719,7 @@ export function Reader({ book, settings, change, close }: Props) {
         <bdi className="ar name" lang="ar">{section && sides === 1 ? book.chapters[mainOf(book, chapter!)].title : book.title}</bdi>
         <div className="tools" role="toolbar" aria-label="Reading tools">
           <button className="tool" aria-expanded={panel === "contents" || panel === "marks"} onClick={() => show("contents")}><Icon name="contents" /><span>Contents</span></button>
-          {translated >= 0 && <button className="tool globe" aria-pressed={!!english} disabled={!section} onClick={() => (globe === undefined ? toggleGlobe(0) : setGlobe(undefined))}><Icon name="globe" /><span>English</span></button>}
+          {(translated >= 0 || book.own) && <button className="tool globe" aria-pressed={!!english} disabled={!section} onClick={() => (globe === undefined ? toggleGlobe(0) : setGlobe(undefined))}><Icon name="globe" /><span>English</span></button>}
           <TashkilTool on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
           <button className="tool" aria-expanded={panel === "text"} onClick={() => show("text")}><Icon name="text" /><span>Text</span></button>
         </div>
@@ -731,11 +767,12 @@ export function Reader({ book, settings, change, close }: Props) {
                     {["Left page", "Right page"].map((name, i) => <button key={name} aria-pressed={side === 1 - i} onClick={() => toggleGlobe(1 - i)}>{name}</button>)}
                   </div>
                 )}
+                {english.rough && <Rough state={rough.state} missing={english.missing} waiting={!!texts?.some((t) => t.raw)} start={rough.start} />}
                 {english.pieces.map((p, i) => (p.title ? <h3 key={i}>{p.title}</h3> : <p key={i}>{p.text}</p>))}
-                {english.missing && (
+                {english.missing && !english.rough && (
                   <p className="note">{english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
                 )}
-                {english.pieces.length > 0 && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
+                {english.pieces.length > 0 && !english.rough && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
               </aside>
             )}
           </div>
