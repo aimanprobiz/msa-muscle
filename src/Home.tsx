@@ -162,11 +162,13 @@ function Ways({ add, bring }: { add: (f: File) => void; bring: Props["bring"] })
   };
   return (
     <div className="ways">
+      <h3>With a full English translation</h3>
       <label>
         <Icon name="book" />
-        <span><b>Add a book file</b><span className="soft">A prepared book with its tashkil and English</span></span>
+        <span><b>Add a book file</b><span className="soft">A .json file made for this app, with tashkil</span></span>
         <input type="file" accept=".json,application/json" onChange={pick(add)} />
       </label>
+      <h3>With only a rough English translation</h3>
       <label>
         <Icon name="file" />
         <span><b>Add a PDF</b><span className="soft">The app adds the tashkil and explains the words</span></span>

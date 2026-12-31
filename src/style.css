@@ -121,7 +121,9 @@ label:focus-within:has(input[type="file"]:focus-visible) { outline: 2px solid va
 .books .soft { font-size: 0.875rem; }
 .books .icon-only { margin-right: -0.6rem; }
 .ways { display: grid; gap: 0.5rem; }
-.ways > * { position: relative; display: flex; align-items: center; gap: 1rem; width: 100%; padding: 0.85rem 1rem; border-radius: 14px; background: var(--field); text-align: start; cursor: pointer; line-height: 1.35; }
+.ways > h3 { margin: 0.25rem 0 0; font-size: 0.9375rem; font-weight: 650; }
+.ways > h3:not(:first-child) { margin-top: 0.75rem; }
+.ways > :not(h3) { position: relative; display: flex; align-items: center; gap: 1rem; width: 100%; padding: 0.85rem 1rem; border-radius: 14px; background: var(--field); text-align: start; cursor: pointer; line-height: 1.35; }
 .ways .icon { color: var(--green); }
 .ways b { display: block; font-weight: 650; }
 .ways .soft { font-size: 0.875rem; }
@@ -336,6 +338,9 @@ p.where .ar { font-size: 1.1875rem; overflow: hidden; text-overflow: ellipsis; }
 .english h3 { font-size: 1.125rem; line-height: 1.4; margin: 0 0 0.75rem; color: var(--green); }
 .english > * + h3 { margin-top: 1.25rem; }
 .english .note { font-size: 0.875rem; color: var(--soft); }
+.rough { font-size: 0.875rem; line-height: 1.5; padding: 0.6rem 0.8rem; border-radius: 12px; background: var(--field); color: var(--soft); }
+.rough b { color: var(--amber); }
+.offer { margin-bottom: 1rem; }
 .pair { display: flex; gap: 2px; padding: 4px; margin-bottom: 1rem; border-radius: 12px; background: var(--field); }
 .pair button { flex: 1; min-height: 36px; border-radius: 9px; color: var(--soft); font-size: 0.9375rem; font-weight: 550; }
 .pair [aria-pressed="true"] { background: var(--pick); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }

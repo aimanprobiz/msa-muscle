@@ -138,7 +138,7 @@ async function takeRemoval(key: string, rev: number): Promise<boolean> {
       return false;
     }
   }
-  const mine = [...(await keysOf(`part:${id}:`)), `place:${id}`, `marks:${id}`, `fixes:${id}`, `pages:${id}`, key];
+  const mine = [...(await keysOf(`part:${id}:`)), ...(await keysOf(`rough:${id}:`)), `place:${id}`, `marks:${id}`, `fixes:${id}`, `pages:${id}`, key];
   await write([...mine.flatMap((k): [string, unknown][] => [[k, undefined], [`dirty:${k}`, undefined], [`base:${k}`, undefined]]), [`rev:${key}`, rev]], true);
   return true;
 }

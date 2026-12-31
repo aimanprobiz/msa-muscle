@@ -22,7 +22,8 @@ interface Source {
   heading: boolean;
   paras: Token[][];
   entries: Entry[];
-  english?: English;
+  /** by paragraph */
+  english?: Record<number, English[number]>;
 }
 
 /** The English for the words from `first` to `last`. Of a sentence that runs over the edge of the page only the part on this page is given, with dots on that side. */

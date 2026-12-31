@@ -1,4 +1,4 @@
-import { fits, splitBook, type Book, type EnglishFile, type Part } from "./book";
+import { fits, splitBook, type Book, type English, type EnglishFile, type Part } from "./book";
 import type { Fixes } from "./fixes";
 import type { Counted } from "./pages";
 import type { Saved } from "./saved";
@@ -142,7 +142,7 @@ export async function saveEnglish(file: EnglishFile) {
 
 /** Removes the book with its parts and your place in it. */
 export async function removeBook(id: string, quiet = false) {
-  const names = [...(await keysOf(`part:${id}:`)), `pages:${id}`, `place:${id}`, `marks:${id}`, `fixes:${id}`, `book:${id}`];
+  const names = [...(await keysOf(`part:${id}:`)), ...(await keysOf(`rough:${id}:`)), `pages:${id}`, `place:${id}`, `marks:${id}`, `fixes:${id}`, `book:${id}`];
   const here: Op[] = [];
   for (const k of names) if ((await read(k)) !== undefined) here.push([k, undefined]);
   await write(here, quiet);
@@ -180,6 +180,14 @@ export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:
 export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));
 export const saveWord = (w: Saved) => put(`word:${w.id}`, w);
 export const loadCount = (book: string) => get<Counted>(`pages:${book}`);
+/** Rough English that this device made for a chapter. It can be made again, so it is neither synced nor in a backup. */
+export interface Rough {
+  title?: string;
+  /** by paragraph. One that isn't translated yet is missing. */
+  paras: Record<number, English[number]>;
+}
+export const loadRough = (book: string, i: number) => get<Rough>(`rough:${book}:${i}`);
+export const saveRough = (book: string, i: number, r: Rough) => put(`rough:${book}:${i}`, r);
 export const saveCount = (book: string, c: Counted) => put(`pages:${book}`, c);
 
 /** Puts what came from the account in place, unless the thing was changed here meanwhile. `note` is the note read before. */
