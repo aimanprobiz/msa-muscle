@@ -139,10 +139,30 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await page2.goto(`${app}#/settings`);
   await page2.getByText("Restore a backup").waitFor();
   await page2.setInputFiles("input[type=file]", path);
-  await page2.getByText("3 words restored").waitFor();
+  await page2.getByText("1 book and 3 words restored").waitFor();
+  if (shots) await page2.screenshot({ path: `${shots}/${name}-restored.png` });
+  await page2.setInputFiles("input[type=file]", path);
+  await page2.getByText("already here").waitFor();
+  check(`${name}: the same backup twice changes nothing`, true);
   await page2.getByRole("link", { name: "Words" }).click();
   await page2.locator(".words > li").first().waitFor();
   check(`${name}: a backup brings the words to another device`, (await page2.locator(".words > li").count()) === 3);
+  await page2.getByRole("link", { name: "Home" }).click();
+  await page2.getByText(/^Page \d+ of \d+/).waitFor();
+  await page2.getByRole("button", { name: "Continue reading" }).click();
+  await wordAt(page2, "0,0,1").waitFor({ state: "attached" });
+  check(`${name}: a backup brings the book and your place in it`, true);
+
+  // files that can't be read say so, and the app goes on
+  await page2.goto(app);
+  await page2.getByRole("button", { name: "Add", exact: true }).click();
+  for (const [chapters, why] of [[[], "has no chapters"], [[{ title: "x", paras: [null] }], "is damaged"]]) {
+    const book = { format: "msa-muscle-book", version: 1, id: "bad", title: "x", entries: [], chapters };
+    await page2.setInputFiles("input[accept*=json]", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(book)) });
+    await page2.getByRole("alert").getByText(why).waitFor();
+    check(`${name}: a book that ${why} is refused`, (await page2.locator(".books > li").count()) === 1);
+    await page2.getByRole("button", { name: "Add", exact: true }).click();
+  }
   await other.close();
 
   // three days later, inside the sentence, without internet

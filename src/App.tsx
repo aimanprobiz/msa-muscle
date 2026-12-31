@@ -80,6 +80,14 @@ export function App() {
 
   const refresh = useCallback(async () => setBooks(await listBooks()), []);
 
+  /** after a backup came back */
+  const reload = useCallback(async () => {
+    const [b, s] = await Promise.all([listBooks(), loadSettings()]);
+    setSettings(s);
+    setBooks(b);
+    b.forEach((x) => prepareBook(x));
+  }, []);
+
   const book = screen === "read" ? books?.find((b) => b.id === id) : undefined;
   const lost = !!books && ((screen === "read" && !book) || (screen === "add" && !adding));
   useEffect(() => {
@@ -122,7 +130,7 @@ export function App() {
       ) : screen === "words" ? (
         <Words day={day} settings={settings} change={change} />
       ) : screen === "settings" ? (
-        <SettingsScreen settings={settings} change={change} />
+        <SettingsScreen settings={settings} change={change} refresh={reload} />
       ) : (
         <Home books={books} due={due} refresh={refresh} open={(b) => go(`read/${b}`)} bring={(file) => { setAdding({ file }); go("add"); }} />
       )}

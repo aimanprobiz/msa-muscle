@@ -77,7 +77,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
           <h2>Add your first book</h2>
           {ways}
         </section>
-        <p className="soft small">Everything stays on this device and works without internet.</p>
+        <p className="soft small">Everything stays on this device and works without internet. If you have a backup file, <a href="#/settings">restore it in Settings</a>.</p>
       </main>
     );
   }

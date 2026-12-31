@@ -119,21 +119,11 @@ export async function setAllGone(list: Saved[], gone: boolean) {
 
 // ---------- backup ----------
 
-export const backupOf = (list: Saved[]) => JSON.stringify({ format: "msa-muscle-words", version: 1, words: list });
-
-export function parseBackup(text: string): Saved[] {
-  let data: { format?: string; version?: number; words?: unknown } | null = null;
-  try {
-    data = JSON.parse(text);
-  } catch { /* handled below */ }
-  if (data?.format !== "msa-muscle-words" || !Array.isArray(data.words)) throw new Error("This file isn't a backup of your words. Choose the file you saved from this page.");
-  if (data.version !== 1) throw new Error("This backup comes from a newer version of the app. Reload the app, then try again.");
-  const ok = (w: Partial<Saved> | null) =>
+/** Whether the words of a backup file are whole. */
+export const checkWords = (list: unknown): list is Saved[] =>
+  Array.isArray(list) && list.every((w: Partial<Saved> | null) =>
     typeof w?.id === "string" && Array.isArray(w.token) && Array.isArray(w.sentence) && Array.isArray(w.log) &&
-    [w.hit, w.added, w.updated, w.due, w.interval, w.ease].every((n) => typeof n === "number" && Number.isFinite(n));
-  if (!data.words.every(ok)) throw new Error("This backup is damaged, so nothing was changed.");
-  return data.words as Saved[];
-}
+    [w.hit, w.added, w.updated, w.due, w.interval, w.ease].every((n) => typeof n === "number" && Number.isFinite(n)));
 
 /** Adds the words of a backup. For a word that both have, the later change wins. Returns how many changed. */
 export async function restore(list: Saved[]): Promise<number> {

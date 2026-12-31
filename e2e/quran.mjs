@@ -7,7 +7,7 @@ const TEXT = "الٓمٓ ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ
 /** Without the order of the marks on a letter, and which spaces may end a line. */
 const same = (s) => s.normalize("NFC").replaceAll("\u00a0", " ").trim();
 
-await run(4184, async ({ app, browser, check, name, options }) => {
+await run(4186, async ({ app, browser, check, name, options }) => {
   const ctx = await browser.newContext(options);
   const page = await ctx.newPage();
   const errors = [];

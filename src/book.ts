@@ -106,6 +106,14 @@ export function mainOf(b: Book, chapter: number): number {
   return chapter;
 }
 
+const isToken = (t: unknown) =>
+  Array.isArray(t) && typeof t[0] === "string" && typeof t[1] === "string" && typeof t[2] === "string" && typeof t[3] === "number" && (t[4] == null || typeof t[4] === "object");
+
+/** Whether every chapter can be shown. */
+export const checkChapters = (chapters: unknown): chapters is Chapter[] =>
+  Array.isArray(chapters) && chapters.length > 0 &&
+  chapters.every((c: Partial<Chapter> | null) => typeof c?.title === "string" && Array.isArray(c.paras) && c.paras.every((p) => Array.isArray(p) && p.every(isToken)));
+
 export function parseBook(text: string): Book {
   let data: unknown;
   try {
@@ -120,6 +128,11 @@ export function parseBook(text: string): Book {
   if (b.version !== 1) {
     throw new Error("This book was prepared for a newer version of the app. Reload the app, then try again.");
   }
+  if (!b.chapters.length) throw new Error("This book file has no chapters, so there is nothing to read. Download it again.");
+  if (typeof b.title !== "string" || !checkChapters(b.chapters)) throw new Error("This book file is damaged, so it wasn't added. Download it again.");
+  // these say that the text is on the device already, which is never so for a file
+  delete b.own;
+  delete b.split;
   return b as Book;
 }
 

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { expect, test } from "vitest";
 import type { Entry, Token } from "./book";
-import { backupOf, dueWords, graded, keep, newWord, nextInterval, parseBackup, restore, sentenceAt, setAllGone, today, wordId, type Saved } from "./saved";
+import { dueWords, graded, keep, newWord, nextInterval, restore, sentenceAt, setAllGone, today, wordId, type Saved } from "./saved";
 import { listWords } from "./store";
 
 const t = (w: string, pre = " "): Token => [pre, w, w, 0];
@@ -51,12 +51,10 @@ test("the day changes at midnight on this device", () => {
 test("a backup comes back, and the later change wins", async () => {
   const old = make(), learned = { ...graded(old, "knew", 10), updated: 2_000 };
   await keep(old);
-  expect(await restore(parseBackup(backupOf([learned])))).toBe(1);
+  expect(await restore([learned])).toBe(1);
   expect((await listWords())[0].interval).toBe(3);
   expect(await restore([old])).toBe(0);
   expect((await listWords())[0].interval).toBe(3);
-  expect(() => parseBackup("{}")).toThrow("isn't a backup");
-  expect(() => parseBackup(JSON.stringify({ format: "msa-muscle-words", version: 1, words: [{ id: "x" }] }))).toThrow("damaged");
 });
 
 test("deleted words stay deleted when an older backup comes back, and can be undone", async () => {

@@ -8,6 +8,7 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 - `src/prep/quran.ts` turns Quran spelling into the spelling that the dictionary knows. The page still shows the word as it was written. Its twin is `prepare/quran.py`, and `python prepare/quran.py` checks that both agree on the examples in `prepare/quran.json`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
 - `src/saved.ts` holds the words you save and decides when each one comes back.
+- `src/backup.ts` puts books, places, bookmarks, words and settings in one file, and brings them back without removing anything newer.
 - `src/pages.ts` cuts a book into pages.
 - `src/english.ts` picks the English of one page. A translated chapter in a book file has `titleEn` and, for each paragraph, its sentences with the word each starts at (`english`). The same can come in a small file of its own (`EnglishFile` in `src/book.ts`), which is added to a book that is already on the device.
 - `src/roots.txt` gives each root a short meaning. `prepare/roots.py` makes it from `prepare/roots.txt`, written by hand, and the dictionary.

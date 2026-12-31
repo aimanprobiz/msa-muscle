@@ -79,6 +79,21 @@ export async function saveBook(b: Book) {
   await run("books", "readwrite", (s) => s.put(b));
 }
 
+/** Puts a book from a backup back, with its text, your place and your bookmarks: all of it or nothing. */
+export async function putBook(b: Book, parts: Part[], place: Place | undefined, marks: Mark[]) {
+  const db = await open();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(["books", "kv"], "readwrite");
+    const kv = tx.objectStore("kv");
+    parts.forEach((p, i) => kv.put(p, `part:${b.id}:${i}`));
+    if (place) kv.put(place, `place:${b.id}`);
+    if (marks.length) kv.put(marks, `marks:${b.id}`);
+    tx.objectStore("books").put(b);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+
 /** Adds the English to a book on this device. The text, your place and your words stay as they are. */
 export async function saveEnglish(file: EnglishFile) {
   const book = (await listBooks()).find((b) => b.id === file.book);
@@ -122,9 +137,12 @@ export async function loadSettings(): Promise<Settings> {
   // "auto" was the old default, stored with any other change, so it is no choice of the reader's
   return ["dark", "light", "device"].includes(s.theme) ? s : { ...s, theme: defaults.theme };
 }
+export const hasSettings = async () => (await get("settings")) !== undefined;
 export const saveSettings = (s: Settings) => put("settings", s);
 export const loadPlace = (book: string) => get<Place>(`place:${book}`);
 export const savePlace = (book: string, p: Place) => put(`place:${book}`, { ...p, at: Date.now() });
+/** A place from a backup keeps the time you last read there. */
+export const savePlaceAsIs = (book: string, p: Place) => put(`place:${book}`, p);
 export const loadMarks = async (book: string) => (await get<Mark[]>(`marks:${book}`)) ?? [];
 export const saveMarks = (book: string, m: Mark[]) => put(`marks:${book}`, m);
 export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
