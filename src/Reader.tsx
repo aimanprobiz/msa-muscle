@@ -750,7 +750,7 @@ export function Reader({ book, settings, change, close }: Props) {
       </footer>
 
       {docked ? (
-        <aside className="side">{menu ?? (card || <div className="hint"><h2>Tap any word</h2><p className="soft">Its meaning, root and grammar show here, so nothing covers the page.</p></div>)}</aside>
+        <aside className="beside">{menu ?? (card || <div className="hint"><h2>Tap any word</h2><p className="soft">Its meaning, root and grammar show here, so nothing covers the page.</p></div>)}</aside>
       ) : (
         <>
           {panel && <div className="scrim" onClick={() => setPanel(undefined)} />}

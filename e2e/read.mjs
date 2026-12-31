@@ -191,6 +191,19 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     const end = page.locator(".steps li").last().locator(".ar").first();
     check(`${name}: the steps end at the word on the page`, (await end.innerText()).replaceAll("\u200d", "").trim() === (await wordAt(page, rich).innerText()).trim());
     check(`${name}: the root has a meaning`, (await page.locator(".rooted .means").innerText()).length > 2, await page.locator(".rooted .means").innerText());
+    if (name === "computer") {
+      // a long card in a low window: it fills the panel from the top, scrolls, and keeps its button in sight
+      await page.setViewportSize({ width: 1280, height: 560 });
+      await still(page);
+      const at = await page.locator(".card").evaluate((e) => {
+        const card = e.getBoundingClientRect(), save = e.querySelector(".save").getBoundingClientRect();
+        e.scrollTop = 1e4;
+        return { top: card.top - document.querySelector("header").getBoundingClientRect().bottom, bottom: innerHeight - card.bottom, save: innerHeight - save.bottom, scrolled: e.scrollTop };
+      });
+      check(`${name}: a long card scrolls and shows its save button`, Math.abs(at.top) < 2 && at.bottom >= 0 && at.save >= 0 && at.scrolled > 0, JSON.stringify(at));
+      await page.setViewportSize(options.viewport);
+      await still(page);
+    }
     await page.keyboard.press("Escape");
   }
   check(`${name}: nothing scrolls sideways`, await wide());

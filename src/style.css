@@ -504,8 +504,8 @@ dd em { font-style: normal; color: var(--soft); }
 .reader.docked header { grid-column: 1 / -1; }
 .reader.docked .desk { grid-row: 2; grid-column: 1; }
 .reader.docked .pager { grid-row: 3; grid-column: 1; background: var(--desk); padding-bottom: 0.5rem; }
-.side { grid-row: 2 / 4; grid-column: 2; min-height: 0; overflow: auto; background: var(--sheet); border-left: 1px solid var(--line); }
-.side .menu { position: static; width: auto; max-height: none; height: 100%; align-content: start; border: 0; border-radius: 0; box-shadow: none; }
+.beside { grid-row: 2 / 4; grid-column: 2; min-height: 0; overflow: auto; background: var(--sheet); border-left: 1px solid var(--line); }
+.beside .menu { position: static; width: auto; max-height: none; height: 100%; align-content: start; border: 0; border-radius: 0; box-shadow: none; }
 .hint { display: grid; gap: 0.4rem; padding: 1.75rem 1.25rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 
