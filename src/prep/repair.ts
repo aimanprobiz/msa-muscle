@@ -101,9 +101,9 @@ export class Repair {
         continue;
       }
       let text = "";
-      const add = (list: string[]) => {
+      const add = (list: string[], at: number) => {
         const w = this.swapped(list.join(""));
-        text += w;
+        text += (list.length === 1 && toks[at].quran?.shown) || w;
         words++;
         if (this.cost(w) >= UNKNOWN && w.length > 1) unknown.add(w);
       };
@@ -115,7 +115,7 @@ export class Repair {
         const cuts = cut ? this.joined(run, join) : run.map((_, k) => k);
         cuts.forEach((c, k) => {
           text += k ? " " : toks[i].pre;
-          add(run.slice(c, cuts[k + 1]));
+          add(run.slice(c, cuts[k + 1]), i + c);
         });
         i = j;
       }

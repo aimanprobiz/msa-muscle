@@ -1,5 +1,5 @@
 import type { Entry, Piece } from "../book";
-import { bare, HARAKAT, letters, loose, pretty, SHADDA, tidy, write } from "./arabic";
+import { bare, HARAKAT, letters, loose, pretty, reading, SHADDA, tidy, write } from "./arabic";
 import { Chains } from "./chain";
 
 /** The word file written by prepare/compact.py, and the choice of the reading that fits the vowels. */
@@ -93,7 +93,7 @@ function gloss(s: string): string {
 
 /** [inner mismatches, ending mismatch] between a vowelled word and a dictionary reading. */
 function vowelScore(word: string, diac: string): [number, number] {
-  const a = letters(word), b = letters(tidy(pretty(diac)));
+  const a = letters(word), b = letters(reading(diac));
   if (a.length !== b.length || !a.length) return [9, 1];
   const vowels = (m: Set<string>) => [...m].filter((c) => c !== "\u0652" && c !== "\u0670");
   const only = (m: Set<string>) => vowels(m).filter((c) => c !== SHADDA).sort().join("");
@@ -115,7 +115,7 @@ function vowelScore(word: string, diac: string): [number, number] {
 
 /** Add a vowel the model left off a doubled letter, taken from the dictionary. */
 function fill(w: string, diac: string): string {
-  const a = letters(w), b = letters(tidy(pretty(diac)));
+  const a = letters(w), b = letters(reading(diac));
   if (a.length !== b.length) return w;
   a.slice(0, -1).forEach(([, x], i) => {
     if (x.size === 1 && x.has(SHADDA) && b[i][1].has(SHADDA)) b[i][1].forEach((m) => x.add(m));

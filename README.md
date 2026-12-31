@@ -5,6 +5,7 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 - `src/` the app: React and TypeScript. Books, settings and your place are kept in the browser's own storage.
 - `src/prep/` prepares a PDF or pasted text on the device: reads the PDF, repairs its text, adds tashkil and word details.
 - `src/tools/` holds the dictionary and the tashkil model, fetched once by the app. `scripts/pdf-worker.mjs` puts a changed pdf.js there on `npm install`.
+- `src/prep/quran.ts` turns Quran spelling into the spelling that the dictionary knows. The page still shows the word as it was written. Its twin is `prepare/quran.py`, and `python prepare/quran.py` checks that both agree on the examples in `prepare/quran.json`.
 - `prepare/` turns a plain text into a prepared book. Run it on a computer, once per book.
 - `src/saved.ts` holds the words you save and decides when each one comes back.
 - `src/pages.ts` cuts a book into pages.
@@ -20,6 +21,7 @@ npm run dev
 npm test
 npm run build && node e2e/read.mjs
 node e2e/review.mjs
+node e2e/quran.mjs
 node e2e/import.mjs path/to/text.pdf path/to/scan.pdf
 ```
 

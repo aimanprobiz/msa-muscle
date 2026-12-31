@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Book } from "./book";
+import { tokenize } from "./prep/arabic";
 import { checkPages } from "./prep/desk";
 import { joinPages, toParts } from "./prep/layout";
 import { drawPage, openPdf, PdfError, type Opened } from "./prep/pdf";
@@ -75,7 +76,7 @@ export function Import({ file, close, done }: Props) {
 
   const chosen = useMemo(() => pages.slice(range[0] - 1, Math.max(range[0], range[1])), [pages, range]);
   const poor = useMemo(() => chosen.filter(isPoor).length, [chosen]);
-  const words = useMemo(() => chosen.reduce((n, p) => n + (p.text.match(/[\u0621-\u064a]+/g)?.length ?? 0), 0), [chosen]);
+  const words = useMemo(() => chosen.reduce((n, p) => n + tokenize(p.text).length, 0), [chosen]);
 
   async function start() {
     const parts = toParts(joinPages(chosen.map((p) => p.text)));

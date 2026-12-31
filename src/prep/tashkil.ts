@@ -1,5 +1,5 @@
 import * as ort from "onnxruntime-web/wasm";
-import { bare, chunks, HARAKAT, letters, STOP, tidy, vowelledInSource, type Letter, type RawToken } from "./arabic";
+import { bare, chunks, HARAKAT, letters, reading, STOP, tidy, vowelledInSource, type Letter, type RawToken } from "./arabic";
 
 /** CATT's encoder-only model (Apache 2.0), made smaller. It gives each letter its mark and says how sure it is. */
 
@@ -65,7 +65,7 @@ export async function addTashkil(session: ort.InferenceSession, toks: RawToken[]
     const got = await mark(session, plain);
     run.forEach((i, k) => {
       const t = out[i], g = got[k];
-      if (vowelledInSource(t.src)) Object.assign(t, { word: tidy(t.src), unsure: false });
+      if (vowelledInSource(t)) Object.assign(t, { word: tidy(t.src), unsure: false });
       else if (plain[k].length > 1) Object.assign(t, { word: g.word, unsure: g.inner < SURE, ending: g.last < SURE });
       else t.unsure = false;
     });
@@ -81,8 +81,8 @@ export async function addTashkil(session: ort.InferenceSession, toks: RawToken[]
 }
 
 /** Take the inner vowels of a dictionary reading, and keep the last vowel the sentence asks for. */
-export function withDictionary(word: string, reading: string): string | undefined {
-  const a = letters(word), b = letters(tidy(reading));
+export function withDictionary(word: string, diac: string): string | undefined {
+  const a = letters(word), b = letters(reading(diac));
   if (a.length !== b.length || a.some(([c], i) => c !== b[i][0])) return undefined;
   const last = a.length - 1;
   const vowel = ([, m]: Letter) => [...m].filter((c) => HARAKAT.includes(c) && c !== "\u0651");

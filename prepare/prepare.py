@@ -9,8 +9,13 @@ non-empty line is a paragraph.
 import argparse, json, re, sys
 from collections import Counter
 
+from quran import QURAN_MARKS, is_quran, standard
+
 HARAKAT = "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670"
-WORD = re.compile(r"[\u0621-\u063a\u0641-\u0652\u0670\u0671]+")
+LETTER = "\u0621-\u063a\u0641-\u064a\u0671\u06cc"
+PART = f"[{LETTER}\u064b-\u0652\u0670{QURAN_MARKS}]"
+# some Quran texts have a gap before a small alif, or between a tanween and its silent letter
+WORD = re.compile(f"[{LETTER}](?:\u08f0[ \u200f]+[اى](?![{LETTER}])|[ \u00a0]\u0670|{PART}|\u0640+(?={PART}))*")
 MARKS = re.compile(f"[{HARAKAT}\u0640]")
 STOP = re.compile(r"[.،؛:؟!()\[\]«»{}﴿﴾\"]")
 
@@ -40,7 +45,11 @@ def loose(c):
 def tokenize(paragraph):
     toks, last = [], 0
     for m in WORD.finditer(paragraph):
-        toks.append({"pre": paragraph[last:m.start()], "src": m.group()})
+        t = {"pre": paragraph[last:m.start()], "src": m.group()}
+        if is_quran(t["src"]):  # looked up in today's spelling, shown as it was written
+            t["quran"] = {**standard(t["src"]), "shown": re.sub("[ \u00a0\u200f]", "", t["src"])}
+            t["src"] = t["quran"]["word"]
+        toks.append(t)
         last = m.end()
     if toks:
         toks[-1]["post"] = paragraph[last:]
@@ -70,9 +79,14 @@ def tidy(w):
     return "".join(out)
 
 
+def reading(diac):
+    """A dictionary reading as a book writes it, with the tanween before its silent letter: هُدًى, إِذًا."""
+    return tidy(re.sub("\u064e?([اى])\u064b", "\u064b\\1", pretty(diac)))
+
+
 def fill(w, diac):
     """Add a vowel the model left off a doubled letter, taken from the dictionary."""
-    a, b = letters(w), letters(tidy(pretty(diac)))
+    a, b = letters(w), letters(reading(diac))
     if len(a) != len(b):
         return w
     for (_, x), (_, y) in list(zip(a, b))[:-1]:
@@ -104,10 +118,13 @@ def align(src_words, out_words):
     return res
 
 
-def vowelled_in_source(w):
-    ls = letters(w)
+def vowelled_in_source(t):
+    """Whether the text has its own tashkil here. The Quran leaves out more signs, as in ٱلدِّين."""
+    ls, quran = letters(t["src"]), "quran" in t
     need = [m for c, m in ls[:-1] if c not in "اىآ"]
-    return len(ls) > 1 and need and sum(bool(m) for m in need) >= 0.7 * len(need)
+    if quran and not need:
+        return bool(ls[-1][1])
+    return len(ls) > 1 and need and sum(bool(m) for m in need) >= (0.3 if quran else 0.7) * len(need)
 
 
 def conflict(a, b):
@@ -137,7 +154,7 @@ def add_tashkil(paras, fixed):
                     p[i][key] = w and tidy(w)
     for p in paras:
         for n, t in enumerate(p):
-            if vowelled_in_source(t["src"]):
+            if vowelled_in_source(t):
                 t["w"], t["unsure"] = tidy(t["src"]), False
             else:
                 w, alt = t.get("w"), t.pop("alt", None)
@@ -240,7 +257,7 @@ def gloss(s):
 
 def vowel_score(word, diac):
     """(inner mismatches, ending mismatch, vowels compared)"""
-    a, b = letters(word), letters(tidy(pretty(diac)))
+    a, b = letters(word), letters(reading(diac))
     if len(a) != len(b):
         return 9, 1, 0
     vow = set(HARAKAT) - {"\u0652", "\u0670"}
@@ -418,6 +435,9 @@ def role(prev, cur, prev_entry, joined):
     return None
 
 
+OPENING = {"gloss": "separate letters that open a surah, read by their names"}
+
+
 def analyse(paras, db, glosses, fixed, by_lemma):
     from chain import Chains
     chains = Chains(db, sys.modules[__name__])
@@ -442,6 +462,13 @@ def analyse(paras, db, glosses, fixed, by_lemma):
                     e = {**e, "steps": steps}
                 cache[w] = e, a, doubt
             e, a, doubt = cache[w]
+            quran = t.get("quran", {})
+            if quran.get("opening"):
+                e, a, doubt, t["unsure"], t["ending"] = OPENING, None, False, False, False
+            elif e and quran.get("call"):  # after "and" or "so"
+                before = e.get("before", [])
+                at = int(bool(before) and before[0][0] in ("وَ", "فَ"))
+                e = {**e, "before": [*before[:at], quran["call"], *before[at:]]}
             if e:
                 k = json.dumps(e, ensure_ascii=False, sort_keys=True)
                 if k not in index:
@@ -449,9 +476,9 @@ def analyse(paras, db, glosses, fixed, by_lemma):
                     entries.append(e)
                 t["e"] = index[k]
             t["unsure"] = bool(t["unsure"] or doubt)
-            t["w"] = shown.get(w, w)
+            t["w"] = quran["shown"] if quran and (quran["opening"] or vowelled_in_source(t)) else shown.get(w, w)
             r = role(prev, a, prev_e, not STOP.search(t["pre"]))
-            if e and (e["kind"] == "adjective" or any(x[0] in ("وَ", "فَ") for x in e.get("before", []))):
+            if e and (e.get("kind") == "adjective" or any(x[0] in ("وَ", "فَ") for x in e.get("before", []))):
                 r = None
             if r and not t["unsure"] and not t.get("ending"):
                 t["r"] = r
@@ -481,8 +508,13 @@ def read_text(path):
     return meta, [c for i, c in enumerate(chapters) if c["paras"] or (chapters[i + 1:] and chapters[i + 1].get("sub") and not c.get("sub"))]
 
 
+def stay(pre):
+    """A sign for stopping stays on the line of the word before it."""
+    return re.sub("^ (?=[\u06d6-\u06dc])", "\u00a0", pre)
+
+
 def pack(t):
-    out = [t["pre"], t["src"], t["w"], t.get("e", -1)]
+    out = [stay(t["pre"]), t.get("quran", {}).get("plain") or t["src"], t["w"], t.get("e", -1)]
     extra = {k: v for k, v in (("r", t.get("r")), ("u", t["unsure"] or None), ("n", t.get("ending")), ("z", t.get("post"))) if v}
     return out + ([extra] if extra else [])
 
