@@ -1,7 +1,8 @@
 import { checkChapters, type Book, type Part } from "./book";
+import type { Fixes } from "./fixes";
 import { inOrder, markId } from "./marks";
 import { checkWords, restore, type Saved } from "./saved";
-import { hasSettings, listBooks, loadMarks, loadPart, loadPlace, loadSettings, listWords, putBook, saveMarks, savePlaceAsIs, saveSettings, type Mark, type Place, type Settings } from "./store";
+import { hasSettings, listBooks, loadFixes, loadMarks, loadPart, loadPlace, loadSettings, listWords, putBook, saveFixes, saveMarks, savePlaceAsIs, saveSettings, type Mark, type Place, type Settings } from "./store";
 
 /** Everything on this device in one file, and back again. Bringing it back only adds: nothing on the device is lost. */
 
@@ -11,6 +12,8 @@ interface Kept {
   parts: Part[];
   place?: Place;
   marks: Mark[];
+  /** words you corrected. Backups from before 31 December 2026 have none. */
+  fixes?: Fixes;
 }
 interface Backup {
   settings?: Settings;
@@ -33,7 +36,7 @@ export async function makeBackup(): Promise<Blob> {
         parts.push(part);
       }
     }
-    const kept: Kept = { book, parts, place: await loadPlace(book.id), marks: await loadMarks(book.id) };
+    const kept: Kept = { book, parts, place: await loadPlace(book.id), marks: await loadMarks(book.id), fixes: await loadFixes(book.id) };
     pieces.push((n ? "," : "") + JSON.stringify(kept));
   }
   return new Blob([...pieces, "]}"], { type: "application/json" });
@@ -43,10 +46,11 @@ const isNumber = (n: unknown) => typeof n === "number" && Number.isFinite(n);
 const spot = (p: Partial<Mark> | null | undefined) => !!p && isNumber(p.chapter) && isNumber(p.para);
 
 function checkKept(k: Partial<Kept> | null): boolean {
-  const { book, parts, place, marks } = k ?? {};
+  const { book, parts, place, marks, fixes = {} } = k ?? {};
   if (!book || book.format !== "msa-muscle-book" || typeof book.id !== "string" || typeof book.title !== "string" || !Array.isArray(book.entries)) return false;
   if (!Array.isArray(parts) || !Array.isArray(marks) || !checkChapters(book.chapters)) return false;
   if ((book.own || book.split) && parts.length !== book.chapters.length) return false;
+  if (!fixes || typeof fixes !== "object" || !Object.values(fixes).every((f) => typeof f?.was === "string" && typeof f.word === "string" && isNumber(f.at) && (f.gloss === undefined || typeof f.gloss === "string"))) return false;
   const whole = parts.every((p) => Array.isArray(p?.raw) && p.raw.every((r) => typeof r === "string") && (!p.paras || (Array.isArray(p.entries) && checkChapters([{ title: "", paras: p.paras }]))));
   return whole && (!place || spot(place)) && marks.every((m) => spot(m) && isNumber(m.word) && typeof m.text === "string");
 }
@@ -71,7 +75,7 @@ const sameText = (a: Book, b: Book) => a.chapters.length === b.chapters.length &
 export interface Restored {
   words: number;
   books: number;
-  /** books that were here already, and got a later place or more bookmarks */
+  /** books that were here already, and got a later place, more bookmarks or corrections */
   updated: number;
 }
 
@@ -80,10 +84,10 @@ export async function restoreBackup(b: Backup): Promise<Restored> {
   const out: Restored = { words: 0, books: 0, updated: 0 };
   const fresh = !(await hasSettings());
   const here = new Map((await listBooks()).map((x) => [x.id, x]));
-  for (const { book, parts, place, marks } of b.books) {
+  for (const { book, parts, place, marks, fixes = {} } of b.books) {
     const mine = here.get(book.id);
     if (!mine) {
-      await putBook(book, parts, place, marks);
+      await putBook(book, parts, place, marks, fixes);
       out.books++;
     } else if (sameText(mine, book)) {
       const [was, old] = [await loadPlace(book.id), await loadMarks(book.id)];
@@ -92,7 +96,10 @@ export async function restoreBackup(b: Backup): Promise<Restored> {
       const known = new Set(old.map(markId));
       const more = marks.filter((m) => !known.has(markId(m)));
       if (more.length) await saveMarks(book.id, inOrder([...old, ...more]));
-      if (later || more.length) out.updated++;
+      const own = await loadFixes(book.id);
+      const newer = Object.entries(fixes).filter(([key, f]) => f.at > (own[key]?.at ?? 0));
+      if (newer.length) await saveFixes(book.id, { ...own, ...Object.fromEntries(newer) });
+      if (later || more.length || newer.length) out.updated++;
     }
   }
   out.words = await restore(b.words);

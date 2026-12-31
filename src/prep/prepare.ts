@@ -1,6 +1,6 @@
 import type { InferenceSession } from "onnxruntime-web/wasm";
 import type { Entry, Extra, Part, Piece, Token } from "../book";
-import { bare, STOP, tokenize, vowelledInSource } from "./arabic";
+import { bare, STOP, tidy, tokenize, vowelledInSource } from "./arabic";
 import { addTashkil, withDictionary } from "./tashkil";
 import { role, type Explained, type Words } from "./words";
 
@@ -22,6 +22,15 @@ function addCall(e: Entry, call: Piece): Entry {
   const before = e.before ?? [];
   const at = ["وَ", "فَ"].includes(before[0]?.[0]) ? 1 : 0;
   return { ...e, before: [...before.slice(0, at), call, ...before.slice(at)] };
+}
+
+/** One word with its tashkil, as you wrote it. */
+export function explainAlone(word: string, words: Words): { entry?: Entry; doubt: boolean } {
+  const [t] = tokenize(word);
+  if (!t) return { doubt: true };
+  if (t.quran?.opening) return { entry: OPENING, doubt: false };
+  const { entry, doubt } = words.explain(tidy(t.src));
+  return { entry: entry && t.quran?.call ? addCall(entry, t.quran.call) : entry, doubt };
 }
 
 /** Plain paragraphs to a chapter with tashkil and every word explained. */

@@ -48,7 +48,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function said({ words, books, updated }: Restored): string {
   const added = [books && count(books, "book"), words && count(words, "word")].filter(Boolean).join(" and ");
-  const places = updated ? `Your place or bookmarks were updated in ${count(updated, "book")}.` : "";
+  const places = updated ? `Your place, bookmarks or corrections were updated in ${count(updated, "book")}.` : "";
   return [added && `${added} restored.`, places].filter(Boolean).join(" ") || "Everything in this backup is already here.";
 }
 
@@ -92,7 +92,7 @@ function Backup({ refresh }: { refresh: () => Promise<void> }) {
   return (
     <section className="panel">
       <h2>Backup</h2>
-      <p className="soft">Your books, bookmarks, reading places, saved words and settings are kept only on this device. Save a backup file to keep them safe or to move them to another device.</p>
+      <p className="soft">Your books, bookmarks, corrections, reading places, saved words and settings are kept only on this device. Save a backup file to keep them safe or to move them to another device.</p>
       <div className="adds">
         <button className="line" disabled={busy} onClick={() => void save()}><Icon name="save" />Save a backup</button>
         <label className="line">

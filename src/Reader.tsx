@@ -2,11 +2,12 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { mainOf, type Book, type English, type Entry, type Token } from "./book";
 import { Star } from "./Cover";
 import { englishOf, type PageEnglish } from "./english";
+import { applyFixes, type Fixes } from "./fixes";
 import { markId, useMarkPages, useMarks } from "./marks";
 import { arabic, countSection, flowStyle, fontReady, geometryOf, headOf, isPoem, keyOf, pageOf, partAt, printed, sectionOf, sectionsOf, type Counted, type Geometry, type Plain, type Section } from "./pages";
 import { prepareBook, statusOf, watch, type Status } from "./prep/desk";
 import { TextSize, THEMES } from "./Settings";
-import { loadCount, loadPart, loadPlace, saveCount, savePlace, type Mark, type Settings } from "./store";
+import { loadCount, loadFixes, loadPart, loadPlace, saveCount, saveFixes, savePlace, type Mark, type Settings } from "./store";
 import { TashkilTool } from "./Tools";
 import { Choice, Icon } from "./ui";
 import { WordCard } from "./WordCard";
@@ -57,9 +58,10 @@ const Paragraph = memo(function Paragraph({ tokens, index, tashkil, picked }: { 
 });
 
 async function loadText(book: Book, chapter: number): Promise<Text> {
-  if (!book.own && !book.split) return { chapter, paras: book.chapters[chapter].paras, entries: book.entries, english: book.chapters[chapter].english };
+  const fixes = await loadFixes(book.id);
+  if (!book.own && !book.split) return { chapter, ...applyFixes({ paras: book.chapters[chapter].paras, entries: book.entries }, chapter, fixes), english: book.chapters[chapter].english };
   const p = await loadPart(book.id, chapter);
-  return p?.paras ? { chapter, paras: p.paras, entries: p.entries ?? [], english: p.english } : { chapter, paras: [], entries: [], raw: p?.raw ?? [] };
+  return p?.paras ? { chapter, ...applyFixes({ paras: p.paras, entries: p.entries ?? [] }, chapter, fixes), english: p.english } : { chapter, paras: [], entries: [], raw: p?.raw ?? [] };
 }
 const loadTexts = (book: Book, s: Section) => Promise.all(Array.from({ length: s.to - s.from }, (_, i) => loadText(book, s.from + i)));
 
@@ -130,7 +132,15 @@ function useTexts(book: Book, sections: Section[], at: number | undefined) {
       stop();
     };
   }, [book, sections, at]);
-  return { texts: at === undefined ? undefined : at === 0 ? NONE : kept.current.get(at), status };
+  /** Reads the open section again, after a correction. The old text stays until the new one is there. */
+  const again = useCallback(async () => {
+    if (!at) return;
+    const t = await loadTexts(book, sections[at]);
+    kept.current.clear();
+    kept.current.set(at, t);
+    redraw((n) => n + 1);
+  }, [book, sections, at]);
+  return { again, texts: at === undefined ? undefined : at === 0 ? NONE : kept.current.get(at), status };
 }
 const NONE: Text[] = [];
 
@@ -204,7 +214,7 @@ export function Reader({ book, settings, change, close }: Props) {
   const place = useRef<Goal>({ page: 0 }); // what the page shows, to find it again after a change of size
   const aimed = useRef<number>(undefined); // the page that the layout asked for, until it is shown
   const turned = useRef(false);
-  const { texts, status } = useTexts(book, sections, section);
+  const { texts, status, again } = useTexts(book, sections, section);
   const counted = useCounted(book, sections, g, hidden);
   const sides = g?.sides ?? 1;
   const { marks, change: changeMarks, failed } = useMarks(book.id);
@@ -551,6 +561,11 @@ export function Reader({ book, settings, change, close }: Props) {
     setSpot(middle < innerHeight * 0.52 ? { side: "low", maxHeight: innerHeight - w.bottom - 18 } : { side: "high", maxHeight: w.top - 18 });
   }, [picked, g, sides, page, docked]);
 
+  async function correct(next: Fixes) {
+    await saveFixes(book.id, next);
+    await again();
+  }
+
   // ---------- drawing ----------
 
   const value = section === undefined ? 0 : before(section) + page;
@@ -652,7 +667,7 @@ export function Reader({ book, settings, change, close }: Props) {
     </div>
   ) : undefined;
   const card = picked && token && spot && (
-    <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} step={(way) => step(picked, way)} settings={settings} change={change} />
+    <WordCard key={picked.join()} place={spot} tokens={tokens!} at={picked[2]} entry={text!.entries[token[3]]} book={book.titleEn ?? book.title} close={() => setPicked(undefined)} step={(way) => step(picked, way)} spot={picked.join()} bookId={book.id} correct={correct} settings={settings} change={change} />
   );
 
   return (

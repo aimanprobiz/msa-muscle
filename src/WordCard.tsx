@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { Entry, Token } from "./book";
 import { formOf, kindOf, noStepsReason, paintStep, roleOf, rootClass } from "./grammar";
 import { useRootMeaning } from "./roots";
-import type { Settings } from "./store";
+import { Correct } from "./Correct";
+import type { Fixes } from "./fixes";
+import { loadFixes, type Settings } from "./store";
 import { Icon } from "./ui";
 import { keep, newWord, setGone, useWords, wordId } from "./saved";
 
@@ -110,13 +112,19 @@ interface Props {
   step: (way: 1 | -1) => void;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
+  /** "chapter,paragraph,word" */
+  spot: string;
+  bookId: string;
+  /** keeps your corrections of this book */
+  correct: (next: Fixes) => Promise<void>;
 }
 
-export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close, step, settings, change }: Props) {
+export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close, step, settings, change, spot, bookId, correct }: Props) {
   const token = tokens[at];
   const saved = useWords().find((w) => w.id === wordId(token, entry));
   const [failed, setFailed] = useState(false);
   const on = !!saved && !saved.gone;
+  const [fixes, setFixes] = useState<Fixes>(); // set while you correct the word
 
   function toggle() {
     setFailed(false);
@@ -132,6 +140,13 @@ export function WordCard({ tokens, at, entry, book, place: { side, ...place }, c
       {failed && <p role="alert" className="error">The word couldn't be saved on this device. It may be out of space.</p>}
       {on && saved.token[2] !== token[2] && <p className="fixed">Saved as <bdi lang="ar" className="ar">{saved.token[2]}</bdi></p>}
       <WordDetails token={token} entry={entry} settings={settings} change={change} />
+      <button className="amend" onClick={() => void loadFixes(bookId).then(setFixes, () => setFailed(true))}>{token[4]?.fix ? "Corrected by you" : "Correct this word"}<Icon name="pen" /></button>
+      {fixes && (
+        // Escape closes only the sheet, and arrows don't turn the page
+        <div onKeyDown={(e) => e.stopPropagation()}>
+          <Correct tokens={tokens} at={at} place={spot} entry={entry} book={book} saved={saved} fixes={fixes} change={correct} close={() => setFixes(undefined)} />
+        </div>
+      )}
       <div className="acts">
         <span>
           <button className="icon-only" aria-label="Next word" onClick={() => step(1)}><Icon name="back" /></button>

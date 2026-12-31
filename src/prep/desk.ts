@@ -1,4 +1,4 @@
-import type { Book, Part } from "../book";
+import type { Book, Entry, Part } from "../book";
 import { loadPart, savePart } from "../store";
 import type { Checked } from "./repair";
 import type { Job, News } from "./worker";
@@ -6,7 +6,7 @@ import type { Job, News } from "./worker";
 /** Hands work to the background worker, and keeps going through a book until every chapter is ready. */
 
 export type Status = { stage: "wait" | "download" | "work"; share: number } | { stage: "ready" } | { stage: "failed"; why: "download" | "work" };
-type Ask = { check: string[][] } | { prepare: string[] };
+type Ask = { check: string[][] } | { prepare: string[] } | { explain: string };
 
 let worker: Worker | undefined;
 let jobs = 0;
@@ -45,6 +45,9 @@ function ask<T>(job: Ask, news?: (n: { stage: "download" | "work"; share: number
 }
 
 export const checkPages = (pages: string[][], news?: (n: { stage: "download" | "work"; share: number }) => void) => ask<Checked[]>({ check: pages }, news);
+
+/** What the dictionary says about one word with its tashkil. */
+export const explainWord = (word: string) => ask<{ entry?: Entry; doubt: boolean }>({ explain: word });
 
 interface Place {
   book: string;

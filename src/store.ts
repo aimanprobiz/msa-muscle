@@ -1,4 +1,5 @@
 import { fits, splitBook, type Book, type EnglishFile, type Part } from "./book";
+import type { Fixes } from "./fixes";
 import type { Counted } from "./pages";
 import type { Saved } from "./saved";
 
@@ -80,7 +81,7 @@ export async function saveBook(b: Book) {
 }
 
 /** Puts a book from a backup back, with its text, your place and your bookmarks: all of it or nothing. */
-export async function putBook(b: Book, parts: Part[], place: Place | undefined, marks: Mark[]) {
+export async function putBook(b: Book, parts: Part[], place: Place | undefined, marks: Mark[], fixes: Fixes = {}) {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(["books", "kv"], "readwrite");
@@ -88,6 +89,7 @@ export async function putBook(b: Book, parts: Part[], place: Place | undefined, 
     parts.forEach((p, i) => kv.put(p, `part:${b.id}:${i}`));
     if (place) kv.put(place, `place:${b.id}`);
     if (marks.length) kv.put(marks, `marks:${b.id}`);
+    if (Object.keys(fixes).length) kv.put(fixes, `fixes:${b.id}`);
     tx.objectStore("books").put(b);
     tx.oncomplete = () => resolve();
     tx.onerror = tx.onabort = () => reject(tx.error);
@@ -121,6 +123,7 @@ export async function removeBook(id: string) {
   await dropParts(id);
   await run("kv", "readwrite", (s) => s.delete(`place:${id}`));
   await run("kv", "readwrite", (s) => s.delete(`marks:${id}`));
+  await run("kv", "readwrite", (s) => s.delete(`fixes:${id}`));
   await run("books", "readwrite", (s) => s.delete(id));
 }
 
@@ -145,6 +148,8 @@ export const savePlace = (book: string, p: Place) => put(`place:${book}`, { ...p
 export const savePlaceAsIs = (book: string, p: Place) => put(`place:${book}`, p);
 export const loadMarks = async (book: string) => (await get<Mark[]>(`marks:${book}`)) ?? [];
 export const saveMarks = (book: string, m: Mark[]) => put(`marks:${book}`, m);
+export const loadFixes = async (book: string) => (await get<Fixes>(`fixes:${book}`)) ?? {};
+export const saveFixes = (book: string, f: Fixes) => put(`fixes:${book}`, f);
 export const loadPart = (book: string, i: number) => get<Part>(`part:${book}:${i}`);
 export const savePart = (book: string, i: number, p: Part) => put(`part:${book}:${i}`, p);
 export const listWords = () => run<Saved[]>("kv", "readonly", (s) => s.getAll(IDBKeyRange.bound("word:", "word:\uffff")));

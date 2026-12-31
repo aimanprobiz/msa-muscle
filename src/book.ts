@@ -32,6 +32,8 @@ export interface Extra {
   u?: boolean;
   /** only the last vowel is unsure */
   n?: boolean;
+  /** you corrected this word: where the correction is kept. Added when the page is shown, never stored in a book. */
+  fix?: string;
   /** text that closes the paragraph */
   z?: string;
 }

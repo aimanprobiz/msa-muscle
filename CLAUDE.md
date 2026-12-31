@@ -6,7 +6,7 @@ A reading app for Arabic books, where every word can be tapped. React and TypeSc
 
 - `npm install`, then `npm run dev`
 - `npm test`: unit tests. `npm run build`: type check and build.
-- `node e2e/read.mjs` (also `review`, `english`, `quran`): tests in Chrome of the last build, so build first. `CHROME=` names another browser.
+- `node e2e/read.mjs` (also `review`, `english`, `quran`, `correct`): tests in Chrome of the last build, so build first. `CHROME=` names another browser.
 - To run several of them at once, start one `npx vite preview --port 4300` and set `APP=http://localhost:4300/` for each.
 - `python prepare/quran.py`: checks the Python side of the Quran spelling rules.
 

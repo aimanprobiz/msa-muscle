@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { makeBackup, parseBackup, restoreBackup } from "./backup";
 import { parseBook, type Book, type Token } from "./book";
 import { keep, newWord } from "./saved";
-import { listBooks, listWords, loadMarks, loadPart, loadPlace, loadSettings, putBook, removeBook, saveBook, saveMarks, savePlace, saveSettings, defaults, type Mark } from "./store";
+import { listBooks, listWords, loadFixes, loadMarks, loadPart, loadPlace, loadSettings, putBook, removeBook, saveBook, saveFixes, saveMarks, savePlace, saveSettings, defaults, type Mark } from "./store";
 
 const token: Token = ["", "كتاب", "كِتَابٌ", 0];
 const file = (id: string): Book => ({ format: "msa-muscle-book", version: 1, id, title: id, entries: [{ gloss: "book" }], chapters: [{ title: "باب", paras: [[token, token]] }] });
@@ -16,6 +16,8 @@ test("a backup brings back books, places, bookmarks, words and settings", async 
   await putBook(own, [{ raw: ["ذهب الولد"] }], undefined, []);
   await savePlace("a", { chapter: 0, para: 0, word: 1 });
   await saveMarks("a", [mark(1)]);
+  const fixes = { "0,0,1": { was: "كِتَابٌ", word: "كُتَّابٌ", gloss: "writers", at: 5 } };
+  await saveFixes("a", fixes);
   await keep(newWord([token], 0, { gloss: "book" }, "a"));
   await saveSettings({ ...defaults, size: 40 });
   const place = await loadPlace("a");
@@ -30,6 +32,7 @@ test("a backup brings back books, places, bookmarks, words and settings", async 
   expect((await loadPart("mine", 0))!.raw).toEqual(["ذهب الولد"]);
   expect(await loadPlace("a")).toEqual(place);
   expect(await loadMarks("a")).toEqual([mark(1)]);
+  expect(await loadFixes("a")).toEqual(fixes);
   expect(await restoreBackup(parseBackup(made))).toEqual({ words: 0, books: 0, updated: 0 });
 });
 
@@ -63,6 +66,8 @@ test("a wrong or damaged backup changes nothing", async () => {
   expect(bad((b) => b.books[0].parts.pop())).toThrow("damaged");
   expect(bad((b) => (b.books[0].parts[0].paras = [["x"]]))).toThrow("damaged");
   expect(bad((b) => (b.books[0].marks = [{}]))).toThrow("damaged");
+  expect(bad((b) => (b.books[0].fixes = { x: {} }))).toThrow("damaged");
+  expect(bad((b) => delete b.books[0].fixes)).not.toThrow(); // from before there were corrections
 });
 
 test("a damaged book file is refused with the reason", () => {
