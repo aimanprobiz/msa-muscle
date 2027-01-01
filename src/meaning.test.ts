@@ -38,6 +38,7 @@ test("what can't be said with certainty stays as the dictionary has it", () => {
   expect(meaningOf({ gloss: "go", kind: "past" })).toEqual({ text: "go" }); // nobody is named
   expect(meaningOf({ gloss: "the Most Merciful", kind: "name", before: [["الـ", "the"]] })).toEqual({ text: "the Most Merciful" });
   expect(meaningOf({ gloss: "in, by the name of", kind: "noun", before: [["بِ", "with, by, in"]] })).toEqual({ text: "in, by the name of" });
+  expect(meaningOf({ gloss: "he said, my meaning", own: true, kind: "past", who: "3ms" })).toEqual({ text: "he said, my meaning" });
   expect(meaningOf({})).toBeUndefined();
 });
 

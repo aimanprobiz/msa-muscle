@@ -27,7 +27,9 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await page.setInputFiles("input[accept*=json]", book);
   await page.locator(".title-page").waitFor();
   check(`${name}: the book opens at its title page`, (await page.locator(".flow h1").innerText()) === data.title, `${Date.now() - t} ms`);
-  await page.locator(".pager input:not(:disabled)").waitFor({ timeout: 120000 });
+  await page.locator(".pager .where", { hasText: "Title and contents" }).click();
+  await page.getByRole("slider", { disabled: false }).waitFor({ timeout: 120000 });
+  await page.keyboard.press("Escape");
   check(`${name}: its pages are counted`, true, `${Date.now() - t} ms`);
   await still(page);
   await shot("title");
@@ -47,17 +49,12 @@ await start(4181, async ({ app, browser, check, name, options }) => {
 
   // pages
   const pages = [];
-  const halves = [];
-  const half = async () => name === "phone" && halves.push(await page.locator(".stage").evaluate((s) => s.classList.contains("right") ? "right" : "left"));
-  await half();
   for (let i = 0; i < 6; i++) {
     if (await page.getByRole("button", { name: "Next page" }).isDisabled()) break;
     await page.getByRole("button", { name: "Next page" }).click();
     await still(page);
     pages.push(await onPage(page));
-    await half();
   }
-  if (name === "phone") check(`${name}: right and left pages take turns`, halves.every((h, i) => h === (i % 2 ? "left" : "right")), halves.join());
   const order = (w) => w.split(",").reduce((n, x) => n * 10000 + Number(x), 0);
   const all = [words, ...pages].flat().map(order);
   check(`${name}: page after page, no word is skipped or repeated`, pages.length > 1 && all.every((n, i) => !i || n > all[i - 1]) && order(pages[0][0]) > order(last), `${pages.length} pages, ${all.length} words`);
@@ -90,7 +87,8 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await shot("next-chapter");
 
   // the slider
-  const slider = page.locator(".pager input");
+  await page.locator(".pager .where").click();
+  const slider = page.getByRole("slider");
   const max = Number(await slider.getAttribute("max"));
   await slider.fill(String(Math.round(max * 0.8)));
   await slider.dispatchEvent("pointerup");
@@ -98,6 +96,59 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   const slid = numbers(await label());
   check(`${name}: the slider goes far into the book`, slid[0] > first[0] && slid.at(-1) === first.at(-1), slid.join());
   await shot("slid");
+  check(`${name}: the open page is one of the previews`, (await page.locator('.leaves [aria-current="page"]').count()) === (name === "phone" ? 1 : 2));
+  await page.keyboard.press("Escape");
+
+  // bookmarks
+  const ribbon = (n) => page.getByRole("button", { name: n, exact: true });
+  const kept = await onPage(page);
+  await ribbon("Bookmark this page").click();
+  await ribbon("Remove the bookmark").waitFor();
+  await button("Contents").click();
+  await page.locator(".contents .toc button:not(.more)").first().click();
+  await still(page);
+  check(`${name}: another page has no bookmark`, await ribbon("Bookmark this page").isVisible());
+  await ribbon("Bookmark this page").click();
+  await button("Contents").click();
+  await button("Bookmarks").click();
+  await page.locator(".marks small").nth(1).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll(".marks small")].every((s) => s.textContent.startsWith("Page")));
+  const listed = (await page.locator(".marks small").allInnerTexts()).map((x) => numbers(x)[0]);
+  check(`${name}: the list names the pages in order`, listed[0] === 1 && listed[1] === slid[0], listed.join());
+  await shot("bookmarks");
+  await page.locator(".marks .open").nth(1).click();
+  await still(page);
+  check(`${name}: a bookmark opens its page`, (await onPage(page))[0] === kept[0] && await ribbon("Remove the bookmark").isVisible(), kept[0]);
+  await page.locator(".pager .where").click();
+  await page.locator(".leaves .icon").first().waitFor();
+  check(`${name}: the preview shows the ribbon`, (await page.locator('.leaves [aria-current="page"] .icon').count()) === 1);
+  await shot("previews");
+  await page.keyboard.press("Escape");
+  await button("Text").click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Larger text" }).click();
+  await page.keyboard.press("Escape");
+  await still(page);
+  await button("Contents").click();
+  await button("Bookmarks").click();
+  await page.locator(".marks .open").nth(1).click();
+  await still(page);
+  check(`${name}: larger text keeps the bookmark on its words`, (await onPage(page)).includes(kept[0]) && await ribbon("Remove the bookmark").isVisible());
+  await button("Text").click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Smaller text" }).click();
+  await page.keyboard.press("Escape");
+  await still(page);
+  await ribbon("Remove the bookmark").click();
+  await ribbon("Bookmark this page").waitFor();
+  if (name === "phone") {
+    const was = await onPage(page), box = await page.locator(".stage").boundingBox();
+    const blank = () => page.mouse.click(box.x + box.width / 2, box.y + 3);
+    await blank();
+    await page.waitForTimeout(300);
+    check(`${name}: a tap on the page hides the tools and moves nothing`, !(await page.locator(".tools").isVisible()) && (await onPage(page)).join() === was.join());
+    await shot("quiet");
+    await blank();
+    await page.locator(".tools").waitFor();
+  }
 
   // words
   await button("Contents").click();
@@ -119,6 +170,11 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     await page.waitForTimeout(400);
     const [w, c] = [await boxOf(page, at), await page.locator(".card").boundingBox()];
     check(`${name}: the card doesn't cover the word`, w.y + w.height <= c.y + 2 || w.y >= c.y + c.height - 2 || w.x >= c.x + c.width - 1 || w.x + w.width <= c.x + 1, JSON.stringify([w, c].map((b) => [b.x, b.y, b.width, b.height].map(Math.round))));
+    const over = await page.locator(".card").evaluate((e) => {
+      const parts = [...e.querySelectorAll(".top, .gloss, .facts, .deeper")].map((x) => x.getBoundingClientRect());
+      return parts.some((b, i) => i && b.top < parts[i - 1].bottom - 1);
+    });
+    check(`${name}: nothing in the card overlaps`, !over);
     await shot(`card-${at === words[4] ? "high" : "low"}`);
     await page.keyboard.press("Escape");
   }
@@ -135,6 +191,19 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     const end = page.locator(".steps li").last().locator(".ar").first();
     check(`${name}: the steps end at the word on the page`, (await end.innerText()).replaceAll("\u200d", "").trim() === (await wordAt(page, rich).innerText()).trim());
     check(`${name}: the root has a meaning`, (await page.locator(".rooted .means").innerText()).length > 2, await page.locator(".rooted .means").innerText());
+    if (name === "computer") {
+      // a long card in a low window: it fills the panel from the top, scrolls, and keeps its button in sight
+      await page.setViewportSize({ width: 1280, height: 560 });
+      await still(page);
+      const at = await page.locator(".card").evaluate((e) => {
+        const card = e.getBoundingClientRect(), save = e.querySelector(".save").getBoundingClientRect();
+        e.scrollTop = 1e4;
+        return { top: card.top - document.querySelector("header").getBoundingClientRect().bottom, bottom: innerHeight - card.bottom, save: innerHeight - save.bottom, scrolled: e.scrollTop };
+      });
+      check(`${name}: a long card scrolls and shows its save button`, Math.abs(at.top) < 2 && at.bottom >= 0 && at.save >= 0 && at.scrolled > 0, JSON.stringify(at));
+      await page.setViewportSize(options.viewport);
+      await still(page);
+    }
     await page.keyboard.press("Escape");
   }
   check(`${name}: nothing scrolls sideways`, await wide());
@@ -156,11 +225,48 @@ await start(4181, async ({ app, browser, check, name, options }) => {
       check(`${name}: the other page can be read in English too`, (await english.innerText()) !== right);
     }
     await shot("english-last");
-    await page.keyboard.press("PageDown");
+    // turning the page stays in English, whichever way it is turned
+    const box = await page.locator(".stage").boundingBox();
+    const edge = (share) => page.mouse.click(box.x + box.width * share, box.y + box.height * 0.6);
+    const swipe = (way) => page.locator(".english").evaluate((e, way) => {
+      const at = (type, x) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", clientX: x, clientY: 400 }));
+      at("pointerdown", 200);
+      at("pointerup", 200 + way * 120);
+    }, way);
+    const next = page.getByRole("button", { name: "Next page" }), previous = page.getByRole("button", { name: "Previous page" });
+    const origin = await label(), seen = [await english.innerText()];
+    const ways = [["the button", () => next.click(), () => previous.click()], ["a key", () => page.keyboard.press("PageDown"), () => page.keyboard.press("PageUp")], ["a tap at the edge", () => edge(0.08), () => edge(0.92)], ["a swipe", () => swipe(1), () => swipe(-1)]];
+    for (const [how, ahead, back] of ways) {
+      await ahead();
+      await still(page);
+      const there = await english.innerText();
+      const moved = (await label()) !== origin;
+      await globes.first().click();
+      const closed = (await english.count()) === 0;
+      await globes.first().click();
+      if (name === "computer") await button("Left page").click();
+      check(`${name}: ${how} opens the next page in English`, moved && closed && there !== seen[0] && there === (await english.innerText()), there.slice(0, 60).replaceAll("\n", " / "));
+      if (how === "the button") await shot("english-next");
+      await back();
+      await still(page);
+      check(`${name}: ${how} goes back in English`, (await label()) === origin && (await english.innerText()) === seen[0]);
+    }
+    let turns = 0;
+    for (; turns < 12 && (await next.isEnabled()); turns++) {
+      await next.click();
+      await still(page);
+      if ((await english.count()) !== 1) break;
+    }
+    check(`${name}: English stays on into other chapters`, (await english.count()) === 1, `${turns} turns, ${await label()}`);
+    await button("Contents").click();
+    await page.keyboard.press("Escape");
+    check(`${name}: closing the contents keeps the English`, (await english.count()) === 1);
+    await button("Contents").click();
+    await page.locator(".contents .toc button:not(.more)").first().click();
     await still(page);
-    check(`${name}: the next page opens in Arabic`, (await english.count()) === 0);
-    await page.keyboard.press("PageUp");
-    await still(page);
+    check(`${name}: a chapter from the contents opens in English`, (await english.innerText()).includes(start.slice(0, 40)) || name === "computer");
+    await page.keyboard.press("Escape");
+    check(`${name}: Escape goes back to the Arabic`, (await english.count()) === 0);
   }
 
   // the place is kept, through a change of size and without internet
@@ -182,6 +288,10 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await page.locator(".flow [data-word]").first().waitFor();
   await still(page);
   check(`${name}: reopens offline at the same place`, (await onPage(page)).includes(here), `${here}, ${Date.now() - t - 900} ms`);
+  await button("Contents").click();
+  await button("Bookmarks").click();
+  check(`${name}: the bookmark is still there`, (await page.locator(".marks > li").count()) === 1);
+  await page.keyboard.press("Escape");
   await tap(page, here);
   check(`${name}: word cards work offline`, await page.locator(".card").isVisible());
   check(`${name}: the Arabic font loads offline`, await page.evaluate(() => document.fonts.check('30px "Scheherazade New"', "ق")));

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { mainOf, parseFile, type Book, type EnglishFile } from "./book";
-import { Binding, Cover } from "./Cover";
+import { Cover } from "./Cover";
 import { forgetBook } from "./prep/desk";
+import { AccountButton, Invite, Returning } from "./SignIn";
 import { useWords } from "./saved";
 import { loadPlace, removeBook, saveBook, saveEnglish, type Place } from "./store";
 import { Bar, Icon, Sheet } from "./ui";
@@ -13,8 +14,8 @@ interface Props {
   /** read the list of books again */
   refresh: () => Promise<void>;
   open: (id: string) => void;
-  /** a PDF, or nothing to paste a text */
-  bring: (file?: File) => void;
+  /** a PDF, photos of pages, or nothing to paste a text */
+  bring: (from: { file?: File; photos?: boolean }) => void;
 }
 
 export function Home({ books, due, refresh, open, bring }: Props) {
@@ -77,42 +78,40 @@ export function Home({ books, due, refresh, open, bring }: Props) {
           <h2>Add your first book</h2>
           {ways}
         </section>
-        <p className="soft small">Everything stays on this device and works without internet.</p>
+        <Returning />
+        <p className="soft small">Your books are kept on this device and work without internet. If you have a backup file, <a href="#/settings">restore it in Settings</a>.</p>
       </main>
     );
   }
 
   return (
     <main className="screen">
-      <h1>Assalamu alaikum</h1>
+      <div className="head top"><h1>Assalamu alaikum</h1><AccountButton /></div>
       {news}
       <Continue book={last} place={places[last.id]} open={() => open(last.id)} />
-      <div className="tiles">
-        <a className="tile" href="#/review">
+      {saved > 0 && (
+        <a className={due ? "strip" : "strip calm"} href="#/review">
           <Icon name="review" />
-          <span><b>{due ? `${due} to review` : "Review"}</b><span className="soft">{due ? (due === 1 ? "A word is ready" : "Words are ready") : saved ? "Nothing is due now" : "No words yet"}</span></span>
+          <span><b>{due ? `${due} ${due === 1 ? "word" : "words"} to review` : "Nothing to review now"}</b><span>{saved} saved {saved === 1 ? "word" : "words"}</span></span>
+          <Icon name="ahead" />
         </a>
-        <a className="tile" href="#/words">
-          <Icon name="words" />
-          <span><b>{saved} saved</b><span className="soft">{saved === 1 ? "word" : "words"}</span></span>
-        </a>
-      </div>
+      )}
+
+      <Invite />
 
       <section>
         <div className="head">
           <h2>Your books</h2>
           <button className="soft-button" onClick={() => setAdding(true)}><Icon name="add" />Add</button>
         </div>
-        <ul className="books panel">
+        <ul className="books">
           {books.map((b) => (
             <li key={b.id}>
               <button className="open" onClick={() => open(b.id)}>
-                <Binding id={b.id} />
-                <span>
-                  <bdi lang="ar" className="ar">{b.title}</bdi>
-                  <span className="soft">{b.titleEn && <bdi>{b.titleEn}</bdi>}<span>{shareOf(places[b.id])}</span></span>
-                </span>
+                <Cover id={b.id} title={b.title} author={b.author} />
+                <b><bdi>{b.titleEn ?? b.title}</bdi></b>
               </button>
+              <span className="soft">{shareOf(places[b.id])}</span>
               <button className="icon-only" aria-label={`Options for ${b.titleEn ?? b.title}`} onClick={() => setChosen(b)}><Icon name="more" /></button>
             </li>
           ))}
@@ -154,8 +153,8 @@ function Continue({ book, place, open }: { book: Book; place?: Place; open: () =
 
 const shareOf = (p?: Place) => (p?.page && p.of ? `${Math.max(1, Math.round((100 * p.page) / p.of))}% read` : "Not started yet");
 
-/** The three ways to add a book. */
-function Ways({ add, bring }: { add: (f: File) => void; bring: (f?: File) => void }) {
+/** The four ways to add a book. */
+function Ways({ add, bring }: { add: (f: File) => void; bring: Props["bring"] }) {
   const pick = (then: (f: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -163,17 +162,23 @@ function Ways({ add, bring }: { add: (f: File) => void; bring: (f?: File) => voi
   };
   return (
     <div className="ways">
+      <h3>With a full English translation</h3>
       <label>
         <Icon name="book" />
-        <span><b>Add a book file</b><span className="soft">A prepared book with its tashkil and English</span></span>
+        <span><b>Add a book file</b><span className="soft">A .json file made for this app, with tashkil</span></span>
         <input type="file" accept=".json,application/json" onChange={pick(add)} />
       </label>
+      <h3>With only a rough English translation</h3>
       <label>
         <Icon name="file" />
         <span><b>Add a PDF</b><span className="soft">The app adds the tashkil and explains the words</span></span>
-        <input type="file" accept=".pdf,application/pdf" onChange={pick(bring)} />
+        <input type="file" accept=".pdf,application/pdf" onChange={pick((file) => bring({ file }))} />
       </label>
-      <button onClick={() => bring()}>
+      <button onClick={() => bring({ photos: true })}>
+        <Icon name="camera" />
+        <span><b>Photograph pages</b><span className="soft">The app reads the words from photos of a book</span></span>
+      </button>
+      <button onClick={() => bring({})}>
         <Icon name="paste" />
         <span><b>Paste a text</b><span className="soft">Any Arabic text that you copied</span></span>
       </button>

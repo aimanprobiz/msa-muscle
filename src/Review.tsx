@@ -134,7 +134,7 @@ export function Review({ day, settings, change }: Props) {
         </div>
         {open && (
           <div className="answer" ref={answer} tabIndex={-1} aria-label="Answer">
-            <WordDetails token={w.token} entry={w.entry} here={false} settings={settings} change={change} />
+            <WordDetails token={w.token} sentence={w.sentence} entry={w.entry} here={false} settings={settings} change={change} />
             <Sentence tokens={w.sentence} hit={w.hit} tashkil />
             <p className="soft from">From <bdi>{w.book}</bdi></p>
           </div>

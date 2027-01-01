@@ -1,9 +1,14 @@
 /** Letter and vowel-mark helpers. The Python twin is prepare/prepare.py; prepare/parity.py checks that both agree. */
 
+import { isQuran, QURAN_MARKS, standard, type Standard } from "./quran";
+
 export const HARAKAT = "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0670";
 export const SHADDA = "\u0651";
 export const STOP = /[.،؛:؟!()[\]«»{}﴿﴾"]/;
-const WORD = /[\u0621-\u063a\u0641-\u0652\u0670\u0671]+/g;
+const LETTER = "\u0621-\u063a\u0641-\u064a\u0671\u06cc";
+const PART = `[${LETTER}\u064b-\u0652\u0670${QURAN_MARKS}]`;
+// some Quran texts have a gap before a small alif, or between a tanween and its silent letter
+const WORD = new RegExp(`[${LETTER}](?:\u08f0[ \u200f]+[اى](?![${LETTER}])|[ \u00a0]\u0670|${PART}|\u0640+(?=${PART}))*`, "g");
 
 export type Letter = [c: string, marks: Set<string>];
 
@@ -40,9 +45,15 @@ export function pretty(s: string): string {
   return s.replace(/(?<=[\u0621-\u064a\u0651])(?<!^)(?<![\u064e\u064f\u0650اأإآ])ا(?!$|\u064b)/g, "َا");
 }
 
+/** A dictionary reading as a book writes it, with the tanween before its silent letter: هُدًى, إِذًا. */
+export const reading = (diac: string) => tidy(pretty(diac).replace(/\u064e?([اى])\u064b/g, "\u064b$1"));
+
 export interface RawToken {
   pre: string;
+  /** the word in today's spelling */
   src: string;
+  /** a word in Quran spelling as it was written, and what is special about it */
+  quran?: Standard & { shown: string };
   post?: string;
 }
 
@@ -50,7 +61,11 @@ export function tokenize(paragraph: string): RawToken[] {
   const toks: RawToken[] = [];
   let last = 0;
   for (const m of paragraph.matchAll(WORD)) {
-    toks.push({ pre: paragraph.slice(last, m.index), src: m[0] });
+    const pre = paragraph.slice(last, m.index);
+    if (isQuran(m[0])) {
+      const quran = { ...standard(m[0]), shown: m[0].replace(/[ \u00a0\u200f]/g, "") };
+      toks.push({ pre, src: quran.word, quran });
+    } else toks.push({ pre, src: m[0] });
     last = m.index + m[0].length;
   }
   if (toks.length) toks[toks.length - 1].post = paragraph.slice(last);
@@ -72,8 +87,10 @@ export function chunks(toks: RawToken[], size = 40): number[][] {
   return out;
 }
 
-export function vowelledInSource(w: string): boolean {
-  const ls = letters(w);
+/** Whether the text has its own tashkil here. The Quran leaves out more signs, as in ٱلدِّين. */
+export function vowelledInSource({ src, quran }: RawToken): boolean {
+  const ls = letters(src);
   const need = ls.slice(0, -1).filter(([c]) => !"اىآ".includes(c));
-  return ls.length > 1 && need.length > 0 && need.filter(([, m]) => m.size).length >= 0.7 * need.length;
+  if (quran && !need.length) return ls.at(-1)![1].size > 0;
+  return ls.length > 1 && need.length > 0 && need.filter(([, m]) => m.size).length >= (quran ? 0.3 : 0.7) * need.length;
 }

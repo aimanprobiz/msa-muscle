@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: python3 prepare/quran.py
+      - run: npm run build
+        env:
+          # not a real address: the sync test plays the server itself
+          VITE_SUPABASE_URL: https://sync.test
+          VITE_SUPABASE_ANON_KEY: test
+      - name: Tests in Chrome
+        run: |
+          npx vite preview --port 4300 --strictPort &
+          curl -s --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:4300/
+          pids=()
+          for t in read review english quran correct listen scan photo rough sync; do node e2e/$t.mjs > $t.log 2>&1 & pids+=($!); done
+          failed=0
+          for p in "${pids[@]}"; do wait "$p" || failed=1; done
+          cat read.log review.log english.log quran.log correct.log listen.log scan.log photo.log rough.log sync.log
+          exit $failed
+        env:
+          APP: http://localhost:4300/

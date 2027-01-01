@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { expect, test } from "vitest";
 import type { Entry, Token } from "./book";
-import { backupOf, dueWords, graded, keep, newWord, nextInterval, parseBackup, restore, sentenceAt, today, wordId, type Saved } from "./saved";
+import { dueWords, graded, keep, newWord, nextInterval, restore, savedIn, sentenceAt, setAllGone, today, wordId, type Saved } from "./saved";
 import { listWords } from "./store";
 
 const t = (w: string, pre = " "): Token => [pre, w, w, 0];
@@ -51,10 +51,29 @@ test("the day changes at midnight on this device", () => {
 test("a backup comes back, and the later change wins", async () => {
   const old = make(), learned = { ...graded(old, "knew", 10), updated: 2_000 };
   await keep(old);
-  expect(await restore(parseBackup(backupOf([learned])))).toBe(1);
+  expect(await restore([learned])).toBe(1);
   expect((await listWords())[0].interval).toBe(3);
   expect(await restore([old])).toBe(0);
   expect((await listWords())[0].interval).toBe(3);
-  expect(() => parseBackup("{}")).toThrow("isn't a backup");
-  expect(() => parseBackup(JSON.stringify({ format: "msa-muscle-words", version: 1, words: [{ id: "x" }] }))).toThrow("damaged");
+});
+
+test("deleted words stay deleted when an older backup comes back, and can be undone", async () => {
+  const a = { ...make("ا"), id: "del-a" }, b = { ...make("ب"), id: "del-b" };
+  await keep(a);
+  await keep(b);
+  await setAllGone([a, b], true);
+  const gone = async () => (await listWords()).filter((w) => w.id.startsWith("del-") && w.gone).length;
+  expect(await gone()).toBe(2);
+  expect(await restore([a, b])).toBe(0);
+  await setAllGone([a, b], false);
+  expect(await gone()).toBe(0);
+});
+
+test("a text knows its saved words, in every form, until they are deleted", () => {
+  const entries: Entry[] = [{ lemma: "كِتَاب", kind: "noun" }];
+  const paras: Token[][] = [[["", "كتاب", "كِتَابٌ", 0], [" ", "في", "فِي", -1], [" ", "الكتاب", "الْكِتَابِ", 0]], [[" ", "من", "مِنْ", -1]]];
+  const book = newWord(paras[0], 0, entries[0], "Book"), without = newWord(paras[0], 1, undefined, "Book");
+  expect(savedIn(paras, entries, [book])).toEqual(["0,2", ""]);
+  expect(savedIn(paras, entries, [without])).toEqual(["1", ""]);
+  expect(savedIn(paras, entries, [{ ...book, gone: true }])).toEqual(["", ""]);
 });

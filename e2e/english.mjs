@@ -20,7 +20,7 @@ await start(4185, async ({ app, browser, check, name, options }) => {
   const button = (n) => page.getByRole("button", { name: n, exact: true });
   const add = (data) => page.setInputFiles("input[accept*=json]", upload(data));
   const alert = () => page.getByRole("alert").innerText();
-  const opened = () => page.locator(".pager input:not(:disabled)").waitFor({ timeout: 120000 });
+  const opened = () => page.waitForFunction(() => { const t = document.querySelector(".pager .where")?.textContent; return t && t !== "Counting the pages…"; }, undefined, { timeout: 120000 });
 
   await page.goto(app);
   await page.getByText("Paste a text").waitFor();

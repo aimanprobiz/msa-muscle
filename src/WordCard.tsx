@@ -3,9 +3,12 @@ import type { Entry, Token } from "./book";
 import { formOf, kindOf, noStepsReason, paintStep, roleOf, rootClass } from "./grammar";
 import { meaningOf } from "./meaning";
 import { useRootMeaning } from "./roots";
-import type { Settings } from "./store";
+import { Correct } from "./Correct";
+import type { Fixes } from "./fixes";
+import { loadFixes, type Settings } from "./store";
 import { Icon } from "./ui";
-import { keep, newWord, setGone, useWords, wordId } from "./saved";
+import { Listen } from "./Listen";
+import { keep, newWord, sentenceAt, setGone, useWords, wordId } from "./saved";
 
 /** Set the Arabic inside an English note in the Arabic font. */
 const withArabic = (note: string) =>
@@ -13,7 +16,11 @@ const withArabic = (note: string) =>
 
 interface Details {
   token: Token;
+  /** the words around it, to listen to */
+  sentence: Token[];
   entry?: Entry;
+  /** one more button beside the ones to listen */
+  tool?: React.ReactNode;
   /** shown in its text, so the role counts */
   here?: boolean;
   settings: Settings;
@@ -21,7 +28,7 @@ interface Details {
 }
 
 /** The meaning and the root of a word. How it is built opens below, and stays open for the next words until you close it. */
-export function WordDetails({ token, entry, here = true, settings, change }: Details) {
+export function WordDetails({ token, sentence, entry, here = true, tool, settings, change }: Details) {
   const extra = token[4];
   const kind = entry && kindOf(entry);
   const form = entry && formOf(entry);
@@ -38,20 +45,27 @@ export function WordDetails({ token, entry, here = true, settings, change }: Det
   return (
     <>
       {says ? <><p className="gloss">{says.text}</p>{says.basic && <p className="basic">Basic meaning: {says.basic}</p>}</> : <p className="gloss none">The free dictionary doesn't have this word.</p>}
+      <Listen token={token} sentence={sentence}>{tool}</Listen>
       {extra?.u && <p className="doubt">The tools weren't sure about this word, so check it before you learn it.</p>}
       {!extra?.u && extra?.n && <p className="doubt">The last vowel is uncertain.</p>}
 
-      {!!entry?.root?.length && (
-        <p className="rooted">
-          <bdi lang="ar" className="ar">{entry.root.join(" ")}</bdi>
-          <span>{meaning && <b className="means">{meaning.text}</b>}<small>{meaning?.basic ? "Root, by its basic verb" : "Root"}</small></span>
-        </p>
-      )}
-      {(kind || form) && (
-        <p className="chips">
-          {kind && <span><bdi lang="ar" className="ar">{kind.ar}</bdi>{kind.en}</span>}
-          {form && <span>{form.label.split(" (")[0]}</span>}
-        </p>
+      {(!!entry?.root?.length || kind || form) && (
+        <div className="facts">
+          {!!entry?.root?.length && (
+            <p className="rooted">
+              <small>{meaning?.basic ? "Root, by its basic verb" : "Root"}</small>
+              <bdi lang="ar" className="ar">{entry.root.join(" ")}</bdi>
+              {meaning && <span className="means">{meaning.text}</span>}
+            </p>
+          )}
+          {(kind || form) && (
+            <p>
+              <small>Type</small>
+              {kind && <bdi lang="ar" className="ar">{kind.ar}</bdi>}
+              <span>{[kind?.en, form?.label.split(" (")[0]].filter(Boolean).join(", ")}</span>
+            </p>
+          )}
+        </div>
       )}
 
       {more && (
@@ -102,15 +116,23 @@ interface Props {
   /** where there is room for it */
   place: React.CSSProperties & { side: string };
   close: () => void;
+  /** go to the next word of the text, or back */
+  step: (way: 1 | -1) => void;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
+  /** "chapter,paragraph,word" */
+  spot: string;
+  bookId: string;
+  /** keeps your corrections of this book */
+  correct: (next: Fixes) => Promise<void>;
 }
 
-export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close, settings, change }: Props) {
+export function WordCard({ tokens, at, entry, book, place: { side, ...place }, close, step, settings, change, spot, bookId, correct }: Props) {
   const token = tokens[at];
   const saved = useWords().find((w) => w.id === wordId(token, entry));
   const [failed, setFailed] = useState(false);
   const on = !!saved && !saved.gone;
+  const [fixes, setFixes] = useState<Fixes>(); // set while you correct the word
 
   function toggle() {
     setFailed(false);
@@ -120,15 +142,27 @@ export function WordCard({ tokens, at, entry, book, place: { side, ...place }, c
   return (
     <aside className={`card ${side}`} style={place} aria-label="Word details">
       <div className="top">
+        <button className="icon-only" aria-label="Close" onClick={close}><Icon name="close" /></button>
         <strong lang="ar" dir="rtl" className="ar">{token[2]}</strong>
-        <div>
-          <button className={on ? "save on" : "save"} aria-pressed={on} onClick={toggle}><Icon name="words" filled={on} />{on ? "Saved" : "Save"}</button>
-          <button className="icon-only" aria-label="Close" onClick={close}><Icon name="close" /></button>
-        </div>
       </div>
       {failed && <p role="alert" className="error">The word couldn't be saved on this device. It may be out of space.</p>}
       {on && saved.token[2] !== token[2] && <p className="fixed">Saved as <bdi lang="ar" className="ar">{saved.token[2]}</bdi></p>}
-      <WordDetails token={token} entry={entry} settings={settings} change={change} />
+      <WordDetails token={token} sentence={sentenceAt(tokens, at).sentence} entry={entry} settings={settings} change={change} tool={(
+        <button aria-label={token[4]?.fix ? "Corrected by you" : "Correct this word"} onClick={() => void loadFixes(bookId).then(setFixes, () => setFailed(true))}><Icon name="pen" />{token[4]?.fix ? "Corrected" : "Correct"}</button>
+      )} />
+      {fixes && (
+        // Escape closes only the sheet, and arrows don't turn the page
+        <div onKeyDown={(e) => e.stopPropagation()}>
+          <Correct tokens={tokens} at={at} place={spot} entry={entry} book={book} saved={saved} fixes={fixes} change={correct} close={() => setFixes(undefined)} />
+        </div>
+      )}
+      <div className="acts">
+        <span>
+          <button className="icon-only" aria-label="Next word" onClick={() => step(1)}><Icon name="back" /></button>
+          <button className="icon-only" aria-label="Previous word" onClick={() => step(-1)}><Icon name="ahead" /></button>
+        </span>
+        <button className={on ? "save on" : "save"} aria-pressed={on} onClick={toggle}><Icon name="words" filled={on} />{on ? "Saved" : "Save"}</button>
+      </div>
     </aside>
   );
 }

@@ -130,6 +130,7 @@ function noun(e: Entry): string | undefined {
 /** The meaning of the word as it stands. A verb also has its plain meaning from the dictionary; in a noun that is easy to see. */
 export function meaningOf(e: Entry | undefined): { text: string; basic?: string } | undefined {
   if (!e?.gloss) return undefined;
+  if (e.own) return { text: e.gloss };
   const isVerb = ["past", "present", "command"].includes(e.kind ?? "");
   const text = (isVerb ? verb(e) : noun(e)) ?? e.gloss;
   if (text === e.gloss || text === meanings(e.gloss).join(", ")) return { text: e.gloss };

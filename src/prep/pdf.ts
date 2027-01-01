@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import workerUrl from "../tools/pdf.worker.mjs?url";
+import { toGrey, type Grey } from "./scan";
 import { dropRunning, shapeOf, toLines, toParagraphs, type Line, type Piece } from "./layout";
 
 /** Opens a PDF on the device and takes out its text, page by page. */
@@ -49,6 +50,22 @@ export async function openPdf(file: File, progress: (page: number, of: number) =
   const named = String((info as { Title?: string }).Title ?? "").trim();
   const title = /[\u0621-\u064a]{3}/.test(named) ? named : file.name.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").trim();
   return { doc, title, arabic, pages: kept.map((l) => toParagraphs(l, shape)) };
+}
+
+/** One page as a picture that is large enough to read. */
+export async function pagePicture(doc: PDFDocumentProxy, n: number): Promise<Grey> {
+  const page = await doc.getPage(n);
+  const { width, height } = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: Math.min(2600 / Math.min(width, height), Math.sqrt(11e6 / (width * height))) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  await page.render({ canvas, viewport }).promise;
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  const grey = toGrey(data, canvas.width, canvas.height);
+  canvas.width = canvas.height = 0; // gives the memory back at once
+  page.cleanup();
+  return grey;
 }
 
 /** Draw one page into the canvas. Returns a function that stops drawing. */

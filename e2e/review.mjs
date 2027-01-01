@@ -51,8 +51,11 @@ await start(4184, async ({ app, browser, check, name, options }) => {
     await button("Saved").waitFor();
   }
   await shot("card-saved");
+  const kept = () => word(8).evaluate((w) => w.classList.contains("kept"));
+  check(`${name}: a saved word is highlighted in the book`, (await kept()) && !(await word(1).evaluate((w) => w.classList.contains("kept"))));
   await button("Saved").click(); // changed my mind
   await button("Save").waitFor();
+  check(`${name}: a word that is no longer saved loses its highlight`, !(await kept()));
   await button("Save").click();
   await button("Saved").waitFor();
   await page.keyboard.press("Escape");
@@ -63,9 +66,35 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await page.locator(".words .open").first().click();
   await page.waitForTimeout(200);
   await shot("words-open");
-  await button("Remove this word").click();
+  const rows = page.locator(".words > li"), count = (n) => page.waitForFunction((n) => document.querySelectorAll(".words > li").length === n, n, { timeout: 5000 }).then(() => true, () => false);
+  await rows.first().getByRole("button", { name: /^Delete/ }).click();
+  check(`${name}: the bin deletes a word`, await count(2));
+  await shot("words-deleted");
+  await page.reload();
+  check(`${name}: a deleted word stays deleted`, await rows.first().waitFor().then(() => count(2)));
+  await rows.first().getByRole("button", { name: /^Delete/ }).click();
+  await count(1);
   await button("Undo").click();
-  await page.locator(".words .open").nth(2).waitFor();
+  check(`${name}: undo brings the word back`, await count(2));
+  // several at once
+  await button("Select").click();
+  await page.getByRole("checkbox").first().check();
+  await shot("words-select");
+  await button("Select all").click();
+  await button("Delete 2 words").click();
+  check(`${name}: several words are deleted at once`, await page.getByText("No words yet.").waitFor().then(() => true));
+  await button("Undo").click();
+  check(`${name}: undo brings them all back`, await count(2));
+  await tab("Home");
+  await button("Continue reading").click();
+  await word(8).waitFor();
+  await still(page);
+  await tap(page, words[8]);
+  await button("Save").click();
+  await button("Saved").waitFor();
+  await page.keyboard.press("Escape");
+  await tabFromBook();
+  check(`${name}: a deleted word can be saved again`, await count(3));
 
   await tab("Review");
   await shot("review-start");
@@ -95,6 +124,17 @@ await start(4184, async ({ app, browser, check, name, options }) => {
 
   await tab("Settings");
   await shot("settings");
+  const look = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const dark = "rgb(17, 20, 27)", light = "rgb(246, 247, 245)";
+  check(`${name}: the app opens dark unless told otherwise`, (await look()) === dark, await look());
+  for (const [pick, want] of [["Light", light], ["Automatic", name === "phone" ? light : dark], ["Dark", dark]]) {
+    await page.getByRole("radio", { name: pick, exact: true }).click();
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.getByText("Default look").waitFor();
+    await page.waitForTimeout(400);
+    check(`${name}: ${pick} is remembered`, (await look()) === want, await look());
+  }
   const [file] = await Promise.all([page.waitForEvent("download"), button("Save a backup").click()]);
   const path = await file.path();
   const other = await browser.newContext(options);
@@ -102,10 +142,30 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await page2.goto(`${app}#/settings`);
   await page2.getByText("Restore a backup").waitFor();
   await page2.setInputFiles("input[type=file]", path);
-  await page2.getByText("3 words restored").waitFor();
+  await page2.getByText("1 book and 3 words restored").waitFor();
+  if (shots) await page2.screenshot({ path: `${shots}/${name}-restored.png` });
+  await page2.setInputFiles("input[type=file]", path);
+  await page2.getByText("already here").waitFor();
+  check(`${name}: the same backup twice changes nothing`, true);
   await page2.getByRole("link", { name: "Words" }).click();
   await page2.locator(".words > li").first().waitFor();
   check(`${name}: a backup brings the words to another device`, (await page2.locator(".words > li").count()) === 3);
+  await page2.getByRole("link", { name: "Home" }).click();
+  await page2.getByText(/^Page \d+ of \d+/).waitFor();
+  await page2.getByRole("button", { name: "Continue reading" }).click();
+  await wordAt(page2, "0,0,1").waitFor({ state: "attached" });
+  check(`${name}: a backup brings the book and your place in it`, true);
+
+  // files that can't be read say so, and the app goes on
+  await page2.goto(app);
+  await page2.getByRole("button", { name: "Add", exact: true }).click();
+  for (const [chapters, why] of [[[], "has no chapters"], [[{ title: "x", paras: [null] }], "is damaged"]]) {
+    const book = { format: "msa-muscle-book", version: 1, id: "bad", title: "x", entries: [], chapters };
+    await page2.setInputFiles("input[accept*=json]", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(book)) });
+    await page2.getByRole("alert").getByText(why).waitFor();
+    check(`${name}: a book that ${why} is refused`, (await page2.locator(".books > li").count()) === 1);
+    await page2.getByRole("button", { name: "Add", exact: true }).click();
+  }
   await other.close();
 
   // three days later, inside the sentence, without internet

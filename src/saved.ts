@@ -84,6 +84,12 @@ export const levelOf = (w: Saved): Level => (!w.log.length ? "new" : w.interval 
 /** The words to review, the longest waiting first. */
 export const dueWords = (words: Saved[], day: number) => words.filter((w) => !w.gone && w.due <= day).sort((a, b) => a.due - b.due || a.added - b.added);
 
+/** For each paragraph, the places of the words that are saved, in any of their forms. */
+export function savedIn(paras: Token[][], entries: Entry[], words: Saved[]): string[] {
+  const ids = new Set(words.filter((w) => !w.gone).map((w) => w.id));
+  return paras.map((p) => (ids.size ? p.flatMap((t, i) => (ids.has(wordId(t, entries[t[3]])) ? [i] : [])).join() : ""));
+}
+
 // ---------- kept on the device ----------
 
 let words: Saved[] = [];
@@ -106,25 +112,24 @@ export async function keep(w: Saved) {
   show([...words.filter((x) => x.id !== w.id), w]);
 }
 
-export const setGone = (w: Saved, gone: boolean) => keep({ ...w, gone, updated: Date.now() });
+export const setGone = (w: Saved, gone: boolean) => setAllGone([w], gone);
+
+/** Deletes words, or brings them back. What couldn't be stored stays as it was. */
+export async function setAllGone(list: Saved[], gone: boolean) {
+  const next = list.map((w): Saved => ({ ...w, gone, updated: Date.now() }));
+  const stored = await Promise.allSettled(next.map(saveWord));
+  const done = new Map(next.filter((_, i) => stored[i].status === "fulfilled").map((w) => [w.id, w]));
+  show(words.map((w) => done.get(w.id) ?? w));
+  if (done.size < next.length) throw new Error("Some words couldn't be stored");
+}
 
 // ---------- backup ----------
 
-export const backupOf = (list: Saved[]) => JSON.stringify({ format: "msa-muscle-words", version: 1, words: list });
-
-export function parseBackup(text: string): Saved[] {
-  let data: { format?: string; version?: number; words?: unknown } | null = null;
-  try {
-    data = JSON.parse(text);
-  } catch { /* handled below */ }
-  if (data?.format !== "msa-muscle-words" || !Array.isArray(data.words)) throw new Error("This file isn't a backup of your words. Choose the file you saved from this page.");
-  if (data.version !== 1) throw new Error("This backup comes from a newer version of the app. Reload the app, then try again.");
-  const ok = (w: Partial<Saved> | null) =>
+/** Whether the words of a backup file are whole. */
+export const checkWords = (list: unknown): list is Saved[] =>
+  Array.isArray(list) && list.every((w: Partial<Saved> | null) =>
     typeof w?.id === "string" && Array.isArray(w.token) && Array.isArray(w.sentence) && Array.isArray(w.log) &&
-    [w.hit, w.added, w.updated, w.due, w.interval, w.ease].every((n) => typeof n === "number" && Number.isFinite(n));
-  if (!data.words.every(ok)) throw new Error("This backup is damaged, so nothing was changed.");
-  return data.words as Saved[];
-}
+    [w.hit, w.added, w.updated, w.due, w.interval, w.ease].every((n) => typeof n === "number" && Number.isFinite(n)));
 
 /** Adds the words of a backup. For a word that both have, the later change wins. Returns how many changed. */
 export async function restore(list: Saved[]): Promise<number> {
