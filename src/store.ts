@@ -42,9 +42,11 @@ export interface Settings {
   deep: boolean;
   /** the warning on rough English is only a small sign, until it is tapped */
   smallWarning: boolean;
+  /** has been told how to bring the tools back while reading */
+  toldTools: boolean;
 }
 
-export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false, smallWarning: false };
+export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false, smallWarning: false, toldTools: false };
 
 let opening: Promise<IDBDatabase> | undefined;
 

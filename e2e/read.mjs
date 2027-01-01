@@ -72,6 +72,17 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     });
     await still(page);
     check(`${name}: a swipe to the right turns to the next page`, (await onPage(page))[0] === pages.at(-1)[0]);
+    check(`${name}: a swipe puts the tools away, and the first time it says how to get them back`, !(await page.locator(".tools").isVisible()) && (await page.locator(".tip").innerText()).includes("top or bottom"));
+    await shot("no-tools");
+    for (const [where, y] of [["bottom", options.viewport.height - 20], ["top", 20]]) {
+      await page.mouse.click(options.viewport.width / 2, y);
+      await page.locator(".tools").waitFor();
+      check(`${name}: a tap at the ${where} brings the tools back`, (await page.locator(".tip").innerText()) === "" && (await onPage(page))[0] === pages.at(-1)[0] && (await page.locator(".menu, .card").count()) === 0);
+      if (where === "bottom") {
+        await page.locator(".stage").click({ position: { x: options.viewport.width / 2, y: 3 } });
+        await page.locator(".tools").waitFor({ state: "hidden" });
+      }
+    }
   }
 
   // the next main chapter, and back
@@ -241,6 +252,12 @@ await start(4181, async ({ app, browser, check, name, options }) => {
       await still(page);
       const there = await english.innerText();
       const moved = (await label()) !== origin;
+      if (name === "phone" && /tap|swipe/.test(how)) {
+        check(`${name}: ${how} puts the tools away`, !(await page.locator(".tools").isVisible()));
+        check(`${name}: ${how} doesn't give the tip again`, (await page.locator(".tip").innerText()) === "");
+        await edge(0.5);
+        await page.locator(".tools").waitFor();
+      }
       await globes.first().click();
       const closed = (await english.count()) === 0;
       await globes.first().click();
@@ -249,6 +266,7 @@ await start(4181, async ({ app, browser, check, name, options }) => {
       if (how === "the button") await shot("english-next");
       await back();
       await still(page);
+      if (!(await page.locator(".tools").isVisible())) await edge(0.5);
       check(`${name}: ${how} goes back in English`, (await label()) === origin && (await english.innerText()) === seen[0]);
     }
     let turns = 0;

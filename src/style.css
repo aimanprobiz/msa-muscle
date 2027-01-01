@@ -250,6 +250,9 @@ header { z-index: 2; display: grid; grid-template-columns: 48px minmax(0, 1fr) 4
 /* a tap on the page puts the tools away. Their room stays, so that no word moves */
 .reader header, .arrow { transition: opacity 0.18s, visibility 0.18s; }
 .bare header, .bare .arrow { opacity: 0; visibility: hidden; }
+/* where the tools were, so that it covers no text */
+.tip { position: fixed; z-index: 2; inset: auto 1rem calc(1.5rem + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; padding: 0.6rem 1rem; border-radius: 22px; background: var(--field); font-size: 0.9375rem; text-align: center; text-wrap: balance; pointer-events: none; }
+.tip:empty { display: none; }
 .scrim { position: fixed; inset: 0; z-index: 3; background: rgb(10 20 16 / 0.35); }
 .menu { position: fixed; z-index: 4; inset: auto 0 0; max-height: 85dvh; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); background: var(--sheet); border-radius: 24px 24px 0 0; box-shadow: var(--lift); }
 .contents { height: 80dvh; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
@@ -285,6 +288,8 @@ header { z-index: 2; display: grid; grid-template-columns: 48px minmax(0, 1fr) 4
 .two .sheets::after { content: ""; position: absolute; inset: 0 calc(50% - 28px); pointer-events: none; background: linear-gradient(to right, transparent, var(--fold) 49%, var(--line) 49%, var(--line) 51%, var(--fold) 51%, transparent); }
 .flow, .hidden .flow { position: absolute; column-fill: auto; line-height: 1.95; }
 .flow p { margin: 0; text-align: justify; text-indent: 1.2em; orphans: 2; widows: 2; }
+/* so few words fit on a line of a phone that straight edges would tear them apart. The lines break at the same words either way */
+@media (max-width: 599px), (max-height: 480px) { .flow p { text-align: start; } }
 .flow p.poem { text-align: center; text-indent: 0; }
 .flow h2 { font-size: 1.2em; font-weight: 700; line-height: 1.7; text-align: center; text-wrap: balance; color: var(--green); margin: 1.1em 0 0.5em; break-after: avoid; break-inside: avoid; }
 .flow section:first-child > h2:first-child { margin-top: 0; }

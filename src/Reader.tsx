@@ -268,7 +268,8 @@ export function Reader({ book, settings, change, close }: Props) {
   const [own, setOwn] = useState<{ pages: number; heads: number[] }>(); // of the open section, as it is laid out now
   const [picked, setPicked] = useState<Spot>();
   const [panel, setPanel] = useState<Panel>();
-  const [bars, setBars] = useState(true); // on a phone a tap on the page hides the tools
+  const [bars, setBars] = useState(true); // with one page open, a tap on it hides the tools, and so does turning it by hand
+  const [tip, setTip] = useState(false); // the first time, say how to get them back
   const docked = useMatch("(min-width: 1180px) and (min-height: 481px)"); // room for a panel beside the book
   const [g, setG] = useState<Geometry>();
   const [globe, setGlobe] = useState<number>(); // English is on, for the page beside this many others. It stays on when the page turns.
@@ -461,8 +462,9 @@ export function Reader({ book, settings, change, close }: Props) {
     }
   }
 
-  function turn(ahead: boolean) {
-    if (section === undefined || !own) return;
+  /** Says whether there was a page to turn to. */
+  function turn(ahead: boolean): boolean {
+    if (section === undefined || !own) return false;
     const p = page + (ahead ? sides : -sides);
     if (p >= 0 && p < own.pages) {
       leave();
@@ -472,8 +474,23 @@ export function Reader({ book, settings, change, close }: Props) {
     } else if (sections[section + (ahead ? 1 : -1)]) {
       leave();
       move(section + (ahead ? 1 : -1), ahead ? { page: 0 } : { last: true });
-    }
+    } else return false;
+    return true;
   }
+
+  /** A swipe or a tap at the edge: you are reading, so the tools go away. The arrows are tools themselves, and leave them. */
+  function turnByHand(ahead: boolean) {
+    if (!turn(ahead) || sides === 2) return;
+    setBars(false);
+    if (settings.toldTools) return;
+    setTip(true);
+    change({ toldTools: true });
+  }
+  useEffect(() => {
+    if (!tip) return;
+    const timer = setTimeout(() => setTip(false), 7000);
+    return () => clearTimeout(timer);
+  }, [tip]);
 
   function toChapter(c: number) {
     if (section === undefined) return;
@@ -577,7 +594,7 @@ export function Reader({ book, settings, change, close }: Props) {
     const [dx, dy] = [e.clientX - t.x, e.clientY - t.y];
     if (Math.abs(dx) < 40 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
     swiped.current = true;
-    turn(dx > 0);
+    turnByHand(dx > 0);
   };
 
   const click = (e: React.MouseEvent) => {
@@ -589,8 +606,8 @@ export function Reader({ book, settings, change, close }: Props) {
     if (getSelection()?.toString()) return;
     const box = stage.current!.getBoundingClientRect();
     const share = (e.clientX - box.left) / box.width;
-    if (share < 0.2) turn(true);
-    else if (share > 0.8) turn(false);
+    if (share < 0.2) turnByHand(true);
+    else if (share > 0.8) turnByHand(false);
     else if (sides === 1) setBars(!bars);
   };
 
@@ -762,7 +779,8 @@ export function Reader({ book, settings, change, close }: Props) {
   );
 
   return (
-    <div className={`reader${bars || sides === 2 ? "" : " bare"}${docked ? " docked" : ""}`}>
+    // a full page has words everywhere, so a tap where the tools were brings them back too
+    <div className={`reader${bars || sides === 2 ? "" : " bare"}${docked ? " docked" : ""}`} onClick={(e) => { if (!bars && (e.target as HTMLElement).matches(".reader, .pager")) setBars(true); }}>
       <header>
         <button className="tool back" aria-label="Home" onClick={close}><Icon name="back" /><span>Your books</span></button>
         <bdi className="ar name" lang="ar">{section && sides === 1 ? book.chapters[mainOf(book, chapter!)].title : book.title}</bdi>
@@ -850,6 +868,8 @@ export function Reader({ book, settings, change, close }: Props) {
         <button className="where" aria-expanded={panel === "pages"} onClick={() => show("pages")}><span role="status">{label}</span></button>
         <button className="arrow back" aria-label="Previous page" disabled={!value} onClick={() => turn(false)}><Icon name="back" /></button>
       </footer>
+
+      <p className="tip" role="status">{tip && !bars && sides === 1 && "Tap the top or bottom of the screen to bring the buttons back."}</p>
 
       {docked ? (
         <aside className="beside">{menu ?? (card || <div className="hint"><h2>Tap any word</h2><p className="soft">Its meaning, root and grammar show here, so nothing covers the page.</p></div>)}</aside>
