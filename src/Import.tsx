@@ -253,7 +253,7 @@ export function Import({ file, photos, close, done }: Props) {
             lang="ar"
             dir="rtl"
             aria-label={draw ? `Text of page ${at + 1}` : "Arabic text"}
-            placeholder={draw ? "No Arabic text on this page" : undefined}
+            placeholder={draw ? "No Arabic text on this page" : "الصق النص العربي هنا"}
             value={page.text}
             onChange={(e) => setPages(pages.map((p, i) => (i === at ? { ...p, text: e.target.value } : p)))}
           />

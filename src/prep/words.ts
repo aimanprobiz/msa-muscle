@@ -91,7 +91,7 @@ function gloss(s: string): string {
   return [...new Set(parts)].filter((g) => g && g !== "NO ANALYSIS").slice(0, 4).join(", ");
 }
 
-/** [inner mismatches, ending mismatch, vowels where the dictionary has a sukun on a letter that is often left bare] */
+/** [inner mismatches, ending mismatch, letters where one has a vowel and the other a sukun and that often says nothing] */
 function vowelScore(word: string, diac: string): [number, number, number] {
   const a = letters(word), b = letters(reading(diac));
   if (a.length !== b.length || !a.length) return [9, 1, 0];
@@ -108,8 +108,10 @@ function vowelScore(word: string, diac: string): [number, number, number] {
     const vx = only(x), vy = only(y);
     if (vx && vy) bad += Number(vx !== vy);
     else if (Boolean(vx) !== Boolean(vy) && !"اويىل".includes(cb) && !"اويىل".includes(ca)) bad++;
-    else if (vx && y.has("\u0652") && !(i > 0 && "ال".includes(a[i - 1][0]))) slips++; // خَلَقَ is not خَلْقَ
+    else if (((vx && y.has("\u0652")) || (vy && x.has("\u0652"))) && !(i > 0 && "ال".includes(a[i - 1][0]))) slips++; // خَلَقَ is not خَلْقَ
   }
+  const [p, q] = [a[a.length - 1][1], b[b.length - 1][1]];
+  if ((p.has("\u0652") && vowels(q).length) || (q.has("\u0652") && vowels(p).length)) slips++; // فَعَلْتَ is not فَعَلَتْ
   const x = vowels(a[a.length - 1][1]).sort().join(""), y = vowels(b[b.length - 1][1]).sort().join("");
   return [bad, Number(Boolean(x) && Boolean(y) && x !== y), slips];
 }
@@ -242,7 +244,7 @@ export class Words {
       const [bad, end, slips] = vowelScore(word, a.diac);
       const proper = a.pos === "noun_prop";
       const cost =
-        10 * bad + 3 * end + slips + 4 * Number(proper) + 6 * Number(proper && !/[\u064b-\u0652\u0670]/.test(a.lex)) +
+        10 * bad + 3 * end + slips + 2 * Number(a.pos === "abbrev") + 4 * Number(proper) + 6 * Number(proper && !/[\u064b-\u0652\u0670]/.test(a.lex)) +
         Number(a.per === "1" || a.per === "2") + 0.5 * Number(a.prc2 === "wa_sub") + 1.5 * Number(a.spvar) + Math.min(-a.logp, 30) / 12;
       if (cost < low) [pick, low, wrong] = [a, cost, bad];
       if (!bad && !end && cost < least && heDid(a)) [verb, least] = [a, cost];

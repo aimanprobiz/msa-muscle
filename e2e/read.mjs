@@ -302,4 +302,22 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await shot("home");
   check(`${name}: no errors`, errors.length === 0, errors.join(" | "));
   await ctx.close();
+
+  // somebody new, without a book, and by then without internet
+  const fresh = await browser.newContext(options);
+  const guest = await fresh.newPage();
+  await guest.goto(app);
+  await guest.getByRole("button", { name: "Try this story" }).waitFor();
+  await guest.evaluate(() => navigator.serviceWorker.ready);
+  await guest.waitForTimeout(1000);
+  if (shots) await guest.screenshot({ path: `${shots}/${name}-welcome.png` });
+  await fresh.setOffline(true);
+  await guest.getByRole("button", { name: "Try this story" }).click();
+  await guest.locator(".title-page").waitFor();
+  await guest.getByRole("button", { name: "Contents", exact: true }).click();
+  await guest.locator(".contents .toc button:not(.more)").first().click();
+  await guest.locator('.flow [data-chapter="0"] [data-word="0"]').first().click();
+  check(`${name}: the story on the welcome screen opens, and its words have meanings`, (await guest.locator(".card .gloss").innerText()) === "he went", await guest.locator(".card .gloss").innerText());
+  if (shots) await still(guest).then(() => guest.screenshot({ path: `${shots}/${name}-story.png` }));
+  await fresh.close();
 });

@@ -26,6 +26,13 @@ test("common past verbs are not read as nouns", () => {
   expect(words.explain(tidy("تَرَكَ")).entry?.gloss).toBe("leave, quit");
 });
 
+test("a verb says who did it, by its sukun", () => {
+  const who = (w: string) => words.explain(tidy(w)).entry?.who;
+  expect(["فَعَلْتُ", "فَعَلْتَ", "فَعَلْتِ", "فَعَلَتْ", "أَكَلْنَا", "عَمِلْتُ", "وَصَلْتَ", "كَتَبَتِ"].map(who)).toEqual(["1us", "2ms", "2fs", "3fs", "1up", "1us", "2ms", "3fs"]);
+  expect(["يَحْزَنْ", "يَكُنْ", "يُؤْمِنْ", "يُؤْمِنَّ"].map(who)).toEqual(["3ms", "3ms", "3ms", "3fp"]);
+  expect(words.explain(tidy("أَوِ")).entry?.gloss).toBe("or");
+});
+
 test("the same spelling stays a noun where the sentence has one", () => {
   const noun = (text: string, word: string) => expect([text, read(text)[tidy(word)]]).toEqual([text, "noun"]);
   noun("وُلِدَ عَامَ الْفِيلِ", "عَامَ");

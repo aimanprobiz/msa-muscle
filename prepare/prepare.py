@@ -256,7 +256,7 @@ def gloss(s):
 
 
 def vowel_score(word, diac):
-    """(inner mismatches, ending mismatch, vowels where the dictionary has a sukun on a letter that is often left bare)"""
+    """(inner mismatches, ending mismatch, letters where one has a vowel and the other a sukun and that often says nothing)"""
     a, b = letters(word), letters(reading(diac))
     if len(a) != len(b):
         return 9, 1, 0
@@ -276,9 +276,11 @@ def vowel_score(word, diac):
             bad += vx != vy
         elif bool(vx) != bool(vy) and cb not in "اويىل" and ca not in "اويىل":
             bad += 1
-        elif vx and "\u0652" in y and not (i > 0 and a[i - 1][0] in "ال"):  # خَلَقَ is not خَلْقَ
+        elif (vx and "\u0652" in y or vy and "\u0652" in x) and not (i > 0 and a[i - 1][0] in "ال"):  # خَلَقَ is not خَلْقَ
             slips += 1
     x, y = a[-1][1] & vow, b[-1][1] & vow
+    if "\u0652" in a[-1][1] and y or "\u0652" in b[-1][1] and x:  # فَعَلْتَ is not فَعَلَتْ
+        slips += 1
     return bad, int(bool(x) and bool(y) and x != y), slips
 
 
@@ -336,7 +338,7 @@ class Words:
             proper = a["pos"] == "noun_prop"
             unvowelled = proper and not re.search(f"[{HARAKAT}]", a.get("lex", ""))
             cost = (
-                10 * bad + 3 * end + slips + 4 * proper + 6 * unvowelled
+                10 * bad + 3 * end + slips + 2 * (a["pos"] == "abbrev") + 4 * proper + 6 * unvowelled
                 + 1.0 * (a.get("per") in ("1", "2"))
                 + 0.5 * (a.get("prc2") == "wa_sub")
                 + 1.5 * (a.get("source") == "spvar")

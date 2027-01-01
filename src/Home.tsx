@@ -74,8 +74,9 @@ export function Home({ books, due, refresh, open, bring }: Props) {
         <h1>Welcome</h1>
         <p className="lead">Read real Arabic books and tap any word to see its meaning, its root and how it is built.</p>
         {news}
+        <Sample open={() => void add(loadSample())} />
         <section className="panel">
-          <h2>Add your first book</h2>
+          <h2>Or add your own book</h2>
           {ways}
         </section>
         <Returning />
@@ -124,6 +125,23 @@ export function Home({ books, due, refresh, open, bring }: Props) {
         <button className="line wide danger" onClick={() => void remove(chosen!)}><Icon name="trash" />Remove from this device</button>
       </Sheet>
     </main>
+  );
+}
+
+/** A story that comes with the app (prepare/sample.ts), for people who have no book yet. */
+const loadSample = () =>
+  import("./sample.json?raw").then((f) => parseFile(f.default), () => Promise.reject(new Error("The story couldn't be loaded. Connect to the internet and try again.")));
+
+function Sample({ open }: { open: () => void }) {
+  return (
+    <section className="continue" aria-label="Try a short story" onClick={open}>
+      <Cover id="sample-story" title="مكتبة جدي" author="قصة قصيرة" />
+      <div>
+        <h2>My grandfather's library</h2>
+        <p className="now"><span>A short story in simple Arabic, with English. Ready to read now.</span></p>
+      </div>
+      <button onClick={(e) => { e.stopPropagation(); open(); }}><Icon name="book" />Try this story</button>
+    </section>
   );
 }
 

@@ -14,6 +14,7 @@ Read Arabic books with every word explained. Works offline once a book is loaded
 - `src/account.ts` signs in with Google and says when to sync, `src/sync.ts` keeps the device and the account the same, and `supabase/schema.sql` has the table and the rules on the server. Each person can only reach their own rows.
 - `src/speech.ts` reads words and sentences aloud with the Arabic voice of the device.
 - `src/fixes.ts` lays the words you corrected over the text of a book. The book itself stays as it was.
+- `src/sample.json` is the short story on the welcome screen. `npx vite-node prepare/sample.ts` makes it again after a change to the story or the dictionary.
 - `src/meaning.ts`: what a word says as it stands, "he went" where the dictionary has "go"
 - `src/edits.ts` does the same for English that you wrote or pasted over the rough English (`src/EditEnglish.tsx`). It belongs to words, not pages, and is synced and backed up.
 - `src/backup.ts` puts books, places, bookmarks, words and settings in one file, and brings them back without removing anything newer.
