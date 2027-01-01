@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Entry, Token } from "./book";
 import { formOf, kindOf, noStepsReason, paintStep, roleOf, rootClass } from "./grammar";
+import { meaningOf } from "./meaning";
 import { useRootMeaning } from "./roots";
 import type { Settings } from "./store";
 import { Icon } from "./ui";
@@ -29,13 +30,14 @@ export function WordDetails({ token, entry, here = true, settings, change }: Det
   const steps = entry?.steps ?? [];
   const reason = entry && noStepsReason(entry);
   const attached = [...(entry?.before ?? []), ...(entry?.after ?? [])];
+  const says = meaningOf(entry);
   const meaning = useRootMeaning(entry?.root);
   const see = [...new Set([type?.see, form?.see, kind?.see].filter(Boolean))];
   const more = !!(steps.length || reason || form || type || role || attached.length || see.length);
 
   return (
     <>
-      {entry?.gloss ? <p className="gloss">{entry.gloss}</p> : <p className="gloss none">The free dictionary doesn't have this word.</p>}
+      {says ? <><p className="gloss">{says.text}</p>{says.basic && <p className="basic">Basic meaning: {says.basic}</p>}</> : <p className="gloss none">The free dictionary doesn't have this word.</p>}
       {extra?.u && <p className="doubt">The tools weren't sure about this word, so check it before you learn it.</p>}
       {!extra?.u && extra?.n && <p className="doubt">The last vowel is uncertain.</p>}
 

@@ -156,7 +156,7 @@ i.new { background: color-mix(in srgb, var(--soft) 45%, var(--sheet)); }
 mark { background: var(--wash); color: inherit; border-radius: 6px; box-shadow: 0 0 0 3px var(--wash); }
 .answer { outline: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
 .answer .sentence { padding-top: 0.75rem; border-top: 1px solid var(--line); }
-.flash .answer .gloss, .flash .answer .doubt { text-align: center; }
+.flash .answer :is(.gloss, .basic), .flash .answer .doubt { text-align: center; }
 .from { font-size: 0.875rem; }
 .grades { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0 calc(1rem + env(safe-area-inset-bottom)); background: var(--page); }
 .grades > button { flex: 1; min-height: 60px; border-radius: 14px; font-weight: 650; }
@@ -181,6 +181,7 @@ mark { background: var(--wash); color: inherit; border-radius: 6px; box-shadow: 
 .words .when { align-self: start; font-size: 0.875rem; }
 .words .answer { padding: 0.25rem 1.1rem 1.1rem; }
 .words .answer .gloss { display: none; }
+.words .answer .basic { margin-top: 0; }
 .words .answer .line { justify-self: start; }
 
 /* ---------- settings ---------- */
@@ -317,6 +318,8 @@ header > div { display: flex; gap: 0.125rem; }
 .top strong { font-size: 2.5rem; line-height: 1.6; font-weight: 400; }
 .top > div { display: flex; align-items: center; gap: 0.25rem; }
 .gloss { font-size: 1.375rem; line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
+.gloss + .basic { margin-top: -0.6rem; }
+.basic { color: var(--soft); font-size: 0.9375rem; overflow-wrap: anywhere; }
 .gloss.none { color: var(--soft); font-size: 1rem; font-weight: 400; }
 .doubt { color: var(--amber); }
 .rooted { display: flex; align-items: center; gap: 1rem; padding: 0.4rem 1rem; border-radius: 14px; background: var(--field); line-height: 1.35; }

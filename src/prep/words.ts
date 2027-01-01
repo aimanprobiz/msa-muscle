@@ -1,5 +1,5 @@
 import type { Entry, Piece } from "../book";
-import { bare, HARAKAT, letters, loose, pretty, SHADDA, tidy, write } from "./arabic";
+import { bare, HARAKAT, letters, loose, pretty, SHADDA, STOP, tidy, write } from "./arabic";
 import { Chains } from "./chain";
 
 /** The word file written by prepare/compact.py, and the choice of the reading that fits the vowels. */
@@ -91,16 +91,16 @@ function gloss(s: string): string {
   return [...new Set(parts)].filter((g) => g && g !== "NO ANALYSIS").slice(0, 4).join(", ");
 }
 
-/** [inner mismatches, ending mismatch] between a vowelled word and a dictionary reading. */
-function vowelScore(word: string, diac: string): [number, number] {
+/** [inner mismatches, ending mismatch, vowels where the dictionary has a sukun on a letter that is often left bare] */
+function vowelScore(word: string, diac: string): [number, number, number] {
   const a = letters(word), b = letters(tidy(pretty(diac)));
-  if (a.length !== b.length || !a.length) return [9, 1];
+  if (a.length !== b.length || !a.length) return [9, 1, 0];
   const vowels = (m: Set<string>) => [...m].filter((c) => c !== "\u0652" && c !== "\u0670");
   const only = (m: Set<string>) => vowels(m).filter((c) => c !== SHADDA).sort().join("");
-  let bad = 0;
+  let bad = 0, slips = 0;
   for (let i = 0; i < a.length - 1; i++) {
     const [ca, x] = a[i], [cb, y] = b[i];
-    if (loose(ca) !== loose(cb)) return [9, 1];
+    if (loose(ca) !== loose(cb)) return [9, 1, 0];
     // ال and long vowels are written with or without marks: not evidence
     if (!y.size && !vowels(x).length) continue;
     const afterAl = i > 1 && ["ال", "لل"].includes(a[i - 2][0] + a[i - 1][0]);
@@ -108,9 +108,10 @@ function vowelScore(word: string, diac: string): [number, number] {
     const vx = only(x), vy = only(y);
     if (vx && vy) bad += Number(vx !== vy);
     else if (Boolean(vx) !== Boolean(vy) && !"اويىل".includes(cb) && !"اويىل".includes(ca)) bad++;
+    else if (vx && y.has("\u0652") && !(i > 0 && "ال".includes(a[i - 1][0]))) slips++; // خَلَقَ is not خَلْقَ
   }
   const x = vowels(a[a.length - 1][1]).sort().join(""), y = vowels(b[b.length - 1][1]).sort().join("");
-  return [bad, Number(Boolean(x) && Boolean(y) && x !== y)];
+  return [bad, Number(Boolean(x) && Boolean(y) && x !== y), slips];
 }
 
 /** Add a vowel the model left off a doubled letter, taken from the dictionary. */
@@ -127,6 +128,30 @@ function fill(w: string, diac: string): string {
 const rewrite = (d: string) =>
   d.replace(/#\+*([تثدذرزسشصضطظلن])/g, "$1ّ").replace(/#\+*/g, "").replace(/ا\+?َ([ةت])/g, "ا$1").replaceAll("ٱ", "ا")
     .replaceAll("+", "").replace(/ّ+/g, "ّ");
+
+const none = (v: string) => v === "0" || v === "na" || v === "";
+const FATHA = /\u064e\u0651?$|\u0651\u064e$/;
+
+/** He did it: a past verb with nothing in front but "and" or "so". */
+const heDid = (a: Analysis) =>
+  a.pos === "verb" && a.asp === "p" && a.vox === "a" && a.per + a.gen + a.num === "3ms" && none(a.prc0) && none(a.prc1) && (none(a.prc2) || a.prc2.endsWith("_conj")) && none(a.prc3);
+
+/**
+ * Whether a reading gives way to a past verb that is spelled the same, as ذَهَبَ is gold and he went.
+ * "never": it can't end in this fatha at all. "close": it could, but only as the first half of an "of" pair.
+ */
+function yields(a: Analysis, word: string): "never" | "close" | undefined {
+  if (a.pos === "abbrev") return "never";
+  if (none(a.enc0) && FATHA.test(word) && a.diac.endsWith("\u0652") && !a.diac.endsWith("مِنْ")) return "never";
+  if (a.pos === "verb") return a.mod === "j" && !none(a.enc0) ? "never" : undefined;
+  // colours and the like (أَفْعَل) end in a plain fatha on their own, and رَبَّ is the Lord
+  if (!["noun", "adj"].includes(a.pos) || !"au".includes(a.cas) || !none(a.prc0) || !none(a.prc1) || norm(a.pattern).startsWith("أَ1ْ2") || a.stem === "رَبّ") return undefined;
+  if (none(a.enc0)) return FATHA.test(word) ? "close" : undefined;
+  // with "his" or "her" the noun stands well by itself, and مَالَهُ or حَقَّهُ is mostly the noun
+  return /ا|\u0651/.test(a.stem) ? undefined : "close";
+}
+/** How much better a noun may score and still give way. Scores of one spelling are often equal. */
+const CLOSE = 0.6;
 
 const NORMAL: Record<string, string> = { "إ": "ا", "أ": "ا", "آ": "ا", "ى": "ي", "ة": "ه" };
 
@@ -207,19 +232,23 @@ export class Words {
     return out;
   }
 
-  /** The reading whose vowels fit best, and how many inner vowels still differ. */
-  private best(word: string): [Analysis | undefined, number] {
+  /** The reading whose vowels fit best, and how many inner vowels still differ. With `noun`, the sentence has room for a noun here. */
+  private best(word: string, noun: boolean): [Analysis | undefined, number] {
     let pick: Analysis | undefined, low = Infinity, wrong = 9;
+    let verb: Analysis | undefined, least = Infinity;
     const plain = bare(word);
     for (const a of this.analyze(plain)) {
       if (a.diac.includes("أَلِ") || (a.diac.slice(0, 4).includes("أَلْ") && plain.startsWith("ال"))) continue;
-      const [bad, end] = vowelScore(word, a.diac);
+      const [bad, end, slips] = vowelScore(word, a.diac);
       const proper = a.pos === "noun_prop";
       const cost =
-        10 * bad + 3 * end + 4 * Number(proper) + 6 * Number(proper && !/[\u064b-\u0652\u0670]/.test(a.lex)) +
+        10 * bad + 3 * end + slips + 4 * Number(proper) + 6 * Number(proper && !/[\u064b-\u0652\u0670]/.test(a.lex)) +
         Number(a.per === "1" || a.per === "2") + 0.5 * Number(a.prc2 === "wa_sub") + 1.5 * Number(a.spvar) + Math.min(-a.logp, 30) / 12;
       if (cost < low) [pick, low, wrong] = [a, cost, bad];
+      if (!bad && !end && cost < least && heDid(a)) [verb, least] = [a, cost];
     }
+    const why = pick && verb && yields(pick, word);
+    if (why === "never" || (why === "close" && !noun && none(pick!.enc0) === none(verb!.enc0) && least - low <= CLOSE)) return [verb, 0];
     return [pick, wrong];
   }
 
@@ -256,8 +285,8 @@ export class Words {
     return undefined;
   }
 
-  private entry(word: string): [Entry | undefined, Analysis | undefined, boolean] {
-    const [a, bad] = this.best(word);
+  private entry(word: string, noun: boolean): [Entry | undefined, Analysis | undefined, boolean] {
+    const [a, bad] = this.best(word, noun);
     if (!a || (bad > 1 && a.pos === "noun_prop")) {
       const got = this.participle(word);
       if (got) return [got, undefined, true];
@@ -299,10 +328,12 @@ export class Words {
     return [clean(e), a, bad > 0];
   }
 
-  explain(word: string): Explained {
-    const known = this.seen.get(word);
+  /** `noun`: the sentence has room for a noun here, see nounFits. */
+  explain(word: string, noun = false): Explained {
+    const key = noun ? `${word} noun` : word;
+    const known = this.seen.get(key);
     if (known) return known;
-    let [e, a, doubt] = this.entry(word);
+    let [e, a, doubt] = this.entry(word, noun);
     const { glosses, lemmas, words } = this.head;
     if (e?.lemma && glosses[e.lemma]) e.gloss = glosses[e.lemma];
     if (e?.lemma && lemmas[e.lemma]) Object.assign(e, lemmas[e.lemma]);
@@ -312,7 +343,7 @@ export class Words {
     if (e && steps?.length) e.steps = steps;
     if (e) delete (e as { chain?: unknown }).chain;
     const out = { word: shown, entry: e, analysis: a, doubt };
-    this.seen.set(word, out);
+    this.seen.set(key, out);
     return out;
   }
 }
@@ -322,7 +353,20 @@ const clean = (e: Entry) =>
   Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== false)) as Entry;
 
 const NOUNS = ["noun", "adj", "noun_prop", "noun_quant", "noun_num"];
-const none = (v: string) => v === "0" || v === "na" || v === "";
+
+/**
+ * Whether the neighbours leave room for a noun where the spelling also allows a verb: after لا or يا, as the object of a verb,
+ * or as the first half of an "of" pair (عَامَ الْفِيلِ) or before a number (عَامَ ٥٧١).
+ * `before` and `after` are the text between the words.
+ */
+export function nounFits(prev: Explained | undefined, before: string, word: string, after: string, next: Explained | undefined): boolean {
+  if (prev && !STOP.test(before) && (/^[وف]?َ?(لَا|يَا)$/.test(prev.word) || (prev.analysis?.pos === "verb" && !KANA.includes(prev.entry?.lemma ?? "")))) return true;
+  if (/[\u064e\u0651]$/.test(word) && /^\s*[0-9٠-٩]/.test(after)) return true;
+  const n = next?.analysis;
+  if (!n || STOP.test(after) || !NOUNS.includes(n.pos) || !"gu".includes(n.cas) || !none(n.prc1) || !none(n.prc2)) return false;
+  // السَّمَاوَاتِ looks the same as an object
+  return (!none(n.enc0) && n.cas === "g") || (/[\u0650\u064d]\u0651?$/.test(next!.word) && !/َ?اتِ$/.test(next!.word));
+}
 
 /** Only the sentence roles that follow from the neighbouring word. */
 export function role(prev: Explained | undefined, cur: Explained, joined: boolean): string | undefined {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { bare } from "./prep/arabic";
 import { inDays, levelName, Sentence } from "./Review";
+import { meaningOf } from "./meaning";
 import { levelOf, setGone, useWords, type Level, type Saved } from "./saved";
 import type { Settings } from "./store";
 import { Choice, Icon } from "./ui";
@@ -20,7 +21,7 @@ export function Words({ day, settings, change: set }: { day: number; settings: S
   const list = words
     .filter((w) => !w.gone || removed.includes(w.id))
     .filter((w) => level === "all" || levelOf(w) === level)
-    .filter((w) => !en || (ar && (w.token[1].includes(ar) || bare(w.token[2]).includes(ar) || w.entry?.root?.join("") === ar.replaceAll(" ", ""))) || w.entry?.gloss?.toLowerCase().includes(en));
+    .filter((w) => !en || (ar && (w.token[1].includes(ar) || bare(w.token[2]).includes(ar) || w.entry?.root?.join("") === ar.replaceAll(" ", ""))) || w.entry?.gloss?.toLowerCase().includes(en) || meaningOf(w.entry)?.text.toLowerCase().includes(en));
 
   const change = (w: Saved, gone: boolean) => {
     setNote(undefined);
@@ -54,7 +55,7 @@ export function Words({ day, settings, change: set }: { day: number; settings: S
         ) : (
           <li key={w.id} className={open === w.id ? "opened" : undefined}>
             <button className="open" aria-expanded={open === w.id} onClick={() => setOpen(open === w.id ? undefined : w.id)}>
-              <span>{w.entry?.gloss ?? "No meaning found"}</span>
+              <span>{meaningOf(w.entry)?.text ?? "No meaning found"}</span>
               <span lang="ar" dir="rtl" className="ar">{w.token[2]}</span>
               <span className="soft when"><i className={`dot ${levelOf(w)}`} aria-hidden="true" />{levelName(levelOf(w))} · {w.due <= day ? "Ready to review" : `Back ${inDays(w.due - day)}`}</span>
             </button>

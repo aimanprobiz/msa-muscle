@@ -2,7 +2,7 @@ import type { InferenceSession } from "onnxruntime-web/wasm";
 import type { Entry, Extra, Part, Token } from "../book";
 import { bare, STOP, tokenize } from "./arabic";
 import { addTashkil, withDictionary } from "./tashkil";
-import { role, type Explained, type Words } from "./words";
+import { nounFits, role, type Explained, type Words } from "./words";
 
 const noEnding = (w: string) => w.replace(/[\u064b-\u0650\u0652]+$/, "");
 
@@ -22,11 +22,13 @@ export async function prepare(raw: string[], words: Words, session: InferenceSes
     const toks = await addTashkil(session, tokenize(text));
     let prev: Explained | undefined;
     const para = toks.map((t, i): Token => {
-      let got = words.explain(t.word);
+      const next = toks[i + 1];
+      const noun = nounFits(prev, t.pre, t.word, next?.pre ?? t.post ?? "", next && words.explain(next.word));
+      let got = words.explain(t.word, noun);
       if (t.unsure && got.doubt && got.analysis) {
         // the model's vowels make no known word, so take the nearest word in the dictionary
         const near = withDictionary(t.word, got.analysis.diac);
-        const again = near && words.explain(near);
+        const again = near && words.explain(near, noun);
         if (again && !again.doubt) got = again;
       }
       const extra: Extra = {};

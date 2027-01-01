@@ -239,12 +239,12 @@ def gloss(s):
 
 
 def vowel_score(word, diac):
-    """(inner mismatches, ending mismatch, vowels compared)"""
+    """(inner mismatches, ending mismatch, vowels where the dictionary has a sukun on a letter that is often left bare)"""
     a, b = letters(word), letters(tidy(pretty(diac)))
     if len(a) != len(b):
         return 9, 1, 0
     vow = set(HARAKAT) - {"\u0652", "\u0670"}
-    bad = seen = 0
+    bad = slips = 0
     for i, ((ca, x), (cb, y)) in enumerate(zip(a[:-1], b[:-1])):
         if loose(ca) != loose(cb):
             return 9, 1, 0
@@ -256,12 +256,51 @@ def vowel_score(word, diac):
             bad += 1
         vx, vy = x & vow - {"\u0651"}, y & vow - {"\u0651"}
         if vx and vy:
-            seen += 1
             bad += vx != vy
         elif bool(vx) != bool(vy) and cb not in "اويىل" and ca not in "اويىل":
             bad += 1
+        elif vx and "\u0652" in y and not (i > 0 and a[i - 1][0] in "ال"):  # خَلَقَ is not خَلْقَ
+            slips += 1
     x, y = a[-1][1] & vow, b[-1][1] & vow
-    return bad, int(bool(x) and bool(y) and x != y), seen
+    return bad, int(bool(x) and bool(y) and x != y), slips
+
+
+def none(v):
+    return v in (None, "", "0", "na")
+
+
+FATHA = re.compile("\u064e\u0651?$|\u0651\u064e$")
+CLOSE = 0.6  # how much better a noun may score and still give way. Scores of one spelling are often equal
+
+
+def he_did(a):
+    """He did it: a past verb with nothing in front but "and" or "so"."""
+    return (a["pos"] == "verb" and a.get("asp") == "p" and a.get("vox") == "a"
+            and (a.get("per"), a.get("gen"), a.get("num")) == ("3", "m", "s")
+            and none(a.get("prc0")) and none(a.get("prc1")) and none(a.get("prc3"))
+            and (none(a.get("prc2")) or a["prc2"].endswith("_conj")))
+
+
+def yields(a, word):
+    """Whether a reading gives way to a past verb that is spelled the same, as ذَهَبَ is gold and he went.
+
+    "never": it can't end in this fatha at all. "close": it could, but only as the first half of an "of" pair.
+    """
+    bare_end = none(a.get("enc0"))
+    if a["pos"] == "abbrev":
+        return "never"
+    if bare_end and FATHA.search(word) and a["diac"].endswith("\u0652") and not a["diac"].endswith("مِنْ"):
+        return "never"
+    if a["pos"] == "verb":
+        return "never" if a.get("mod") == "j" and not bare_end else None
+    # colours and the like (أَفْعَل) end in a plain fatha on their own, and رَبَّ is the Lord
+    if (a["pos"] not in ("noun", "adj") or a.get("cas") not in ("a", "u") or not none(a.get("prc0"))
+            or not none(a.get("prc1")) or norm(a.get("pattern_abstract", "")).startswith("أَ1ْ2") or a["stem"] == "رَبّ"):
+        return None
+    if bare_end:
+        return "close" if FATHA.search(word) else None
+    # with "his" or "her" the noun stands well by itself, and مَالَهُ or حَقَّهُ is mostly the noun
+    return None if re.search("ا|\u0651", a["stem"]) else "close"
 
 
 class Words:
@@ -270,26 +309,33 @@ class Words:
         from camel_tools.morphology.database import MorphologyDB
         self.an = Analyzer(MorphologyDB(db), cache_size=50000)
 
-    def best(self, word):
+    def best(self, word, noun=False):
+        """With `noun`, the sentence has room for a noun here."""
         ranked = []
         for a in self.an.analyze(bare(word)):
             if "أَلِ" in a["diac"] or "أَلْ" in a["diac"][:4] and bare(word).startswith("ال"):
                 continue
-            bad, end, _ = vowel_score(word, a["diac"])
+            bad, end, slips = vowel_score(word, a["diac"])
             proper = a["pos"] == "noun_prop"
             unvowelled = proper and not re.search(f"[{HARAKAT}]", a.get("lex", ""))
             cost = (
-                10 * bad + 3 * end + 4 * proper + 6 * unvowelled
+                10 * bad + 3 * end + slips + 4 * proper + 6 * unvowelled
                 + 1.0 * (a.get("per") in ("1", "2"))
                 + 0.5 * (a.get("prc2") == "wa_sub")
                 + 1.5 * (a.get("source") == "spvar")
                 + min(-float(a.get("lex_logprob") or -99), 30) / 12
             )
-            ranked.append((cost, bad, a))
+            ranked.append((cost, bad, a, not bad and not end and he_did(a)))
         if not ranked:
             return None, 9
         ranked.sort(key=lambda r: r[0])
-        return ranked[0][2], ranked[0][1]
+        low, wrong, pick, _ = ranked[0]
+        verb = next((r for r in ranked if r[3]), None)
+        why = yields(pick, word) if verb else None
+        if why == "never" or (why == "close" and not noun and none(pick.get("enc0")) == none(verb[2].get("enc0"))
+                              and verb[0] - low <= CLOSE):
+            return verb[2], 0
+        return pick, wrong
 
     def participle(self, word):
         """Participles the dictionary lacks, rebuilt from their verb."""
@@ -325,8 +371,8 @@ class Words:
                         return a, form, passive, pre
         return None
 
-    def entry(self, word):
-        a, bad = self.best(word)
+    def entry(self, word, noun=False):
+        a, bad = self.best(word, noun)
         if a is None or (bad > 1 and a["pos"] == "noun_prop"):
             got = self.participle(word)
             if got:
@@ -397,6 +443,21 @@ COMMON = {tidy(k): v for k, v in COMMON.items()}
 KANA = {"كَانَ", "أَصْبَحَ", "لَيْسَ", "ظَلَّ", "بَاتَ", "صَارَ"}
 
 
+def noun_fits(prev, prev_word, prev_entry, before, word, after, nxt, next_word):
+    """Whether the neighbours leave room for a noun where the spelling also allows a verb. The twin of nounFits in src/prep/words.ts."""
+    if prev_word and not STOP.search(before) and (
+            re.search("^[وف]?َ?(لَا|يَا)$", prev_word)
+            or prev and prev["pos"] == "verb" and (prev_entry or {}).get("lemma") not in KANA):
+        return True
+    if re.search("[\u064e\u0651]$", word) and re.match(r"\s*[0-9٠-٩]", after):
+        return True
+    if (not nxt or STOP.search(after) or nxt["pos"] not in ("noun", "adj", "noun_prop", "noun_quant", "noun_num")
+            or nxt.get("cas") not in ("g", "u") or not none(nxt.get("prc1")) or not none(nxt.get("prc2"))):
+        return False
+    # السَّمَاوَاتِ looks the same as an object
+    return (not none(nxt.get("enc0")) and nxt["cas"] == "g") or bool(re.search("[\u0650\u064d]\u0651?$", next_word) and not re.search("َ?اتِ$", next_word))
+
+
 def role(prev, cur, prev_entry, joined):
     """Only the sentence roles that follow from the neighbouring word."""
     if not cur or cur["pos"] not in ("noun", "adj", "noun_prop", "noun_quant", "noun_num"):
@@ -424,11 +485,15 @@ def analyse(paras, db, glosses, fixed, by_lemma):
     words, entries, index, cache = Words(db), [], {}, {}
     shown = {}
     for p in paras:
-        prev = prev_e = None
-        for t in p:
+        prev = prev_e = prev_w = None
+        for i, t in enumerate(p):
             w = t["w"]
-            if w not in cache:
-                e, a, doubt = words.entry(w)
+            after = p[i + 1]["pre"] if i + 1 < len(p) else t.get("post") or ""
+            next_w = p[i + 1]["w"] if i + 1 < len(p) else None
+            noun = noun_fits(prev, prev_w, prev_e, t["pre"], w, after, words.best(next_w)[0] if next_w else None, next_w)
+            key = w, noun
+            if key not in cache:
+                e, a, doubt = words.entry(w, noun)
                 if e and e.get("lemma") in glosses:
                     e["gloss"] = glosses[e["lemma"]]
                 if e and e.get("lemma") in by_lemma:
@@ -437,11 +502,11 @@ def analyse(paras, db, glosses, fixed, by_lemma):
                     e, doubt = {**(e or {}), **fixed[w]}, False
                     e = {k: v for k, v in e.items() if v is not None}
                 if a and not doubt:
-                    shown[w] = fill(w, a["diac"])
-                if e and (steps := chains.steps(e, shown.get(w, w))):
+                    shown[key] = fill(w, a["diac"])
+                if e and (steps := chains.steps(e, shown.get(key, w))):
                     e = {**e, "steps": steps}
-                cache[w] = e, a, doubt
-            e, a, doubt = cache[w]
+                cache[key] = e, a, doubt
+            e, a, doubt = cache[key]
             if e:
                 k = json.dumps(e, ensure_ascii=False, sort_keys=True)
                 if k not in index:
@@ -449,13 +514,13 @@ def analyse(paras, db, glosses, fixed, by_lemma):
                     entries.append(e)
                 t["e"] = index[k]
             t["unsure"] = bool(t["unsure"] or doubt)
-            t["w"] = shown.get(w, w)
+            t["w"] = shown.get(key, w)
             r = role(prev, a, prev_e, not STOP.search(t["pre"]))
             if e and (e["kind"] == "adjective" or any(x[0] in ("وَ", "فَ") for x in e.get("before", []))):
                 r = None
             if r and not t["unsure"] and not t.get("ending"):
                 t["r"] = r
-            prev, prev_e = a, e
+            prev, prev_e, prev_w = a, e, t["w"]
     return entries
 
 
