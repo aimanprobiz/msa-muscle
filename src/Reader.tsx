@@ -768,7 +768,7 @@ export function Reader({ book, settings, change, close }: Props) {
     <div className="menu" role="group" aria-label="Text settings">
       <div className="head"><h2>Text</h2><button className="icon-only" aria-label="Close" onClick={() => setPanel(undefined)}><Icon name="close" /></button></div>
       <TextSize settings={settings} change={change} />
-      <Choice name="theme" legend="Default look" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
+      <Choice name="theme" legend="Appearance" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
       {(book.source || book.credits || book.own) && (
         <p className="credits">{book.source && <><a href={book.source} target="_blank" rel="noreferrer">Where this text comes from</a>. </>}{book.credits}{book.own && " Rough English by the Firefox translation model (MPL 2.0), made on this device."}</p>
       )}
@@ -842,7 +842,7 @@ export function Reader({ book, settings, change, close }: Props) {
                 {english.missing && !english.rough && (
                   <p className="note">{english.pieces.length ? "The rest of this page" : "This page"} isn't in English yet.{startOf(translated + 1) !== undefined && ` So far the English goes up to page ${startOf(translated + 1)! - 1}.`}</p>
                 )}
-                {english.pieces.length > 0 && !english.rough && <p className="note">Translated by Claude. It isn't a published translation, so it can be wrong.</p>}
+                {english.pieces.length > 0 && !english.rough && <p className="note">Translated by Claude, so it can be wrong.</p>}
                 {english.editing?.yours && <p className="note">You edited the English on this page.</p>}
               </aside>
             )}

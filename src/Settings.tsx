@@ -35,9 +35,8 @@ export function SettingsScreen({ settings, change, refresh }: Change & { refresh
         <p className="ar sample" lang="ar" dir="rtl" style={{ fontSize: settings.size }}>{settings.tashkil ? "طَلَبُ الْعِلْمِ فَرِيضَةٌ" : "طلب العلم فريضة"}</p>
         <TextSize settings={settings} change={change} />
         <Switch label="Tashkil" on={settings.tashkil} set={(tashkil) => change({ tashkil })} />
-        <Switch label="Full warning on rough English" on={!settings.smallWarning} set={(full) => change({ smallWarning: !full })} />
-        <Choice name="theme" legend="Default look" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
-        <p className="soft small">The app opens in this look every time. Automatic follows your phone or computer.</p>
+        <Switch label="Detailed translation warning" on={!settings.smallWarning} set={(full) => change({ smallWarning: !full })} />
+        <Choice name="theme" legend="Appearance" options={THEMES} value={settings.theme} set={(theme) => change({ theme })} />
       </section>
       <section className="panel">
         <h2>Review</h2>
@@ -98,8 +97,8 @@ function Backup({ refresh }: { refresh: () => Promise<void> }) {
     <section className="panel">
       <h2>Backup</h2>
       <p className="soft">{email
-        ? "Your books, bookmarks, corrections, reading places, saved words and settings are on this device and in your account. A backup file is one more copy, for yourself."
-        : "Your books, bookmarks, corrections, reading places, saved words and settings are kept only on this device. Save a backup file to keep them safe or to move them to another device."}</p>
+        ? "Everything is on this device and in your account. A backup is one more copy, for yourself."
+        : "Your books and words are only on this device. Save a backup to keep them safe."}</p>
       <div className="adds">
         <button className="line" disabled={busy} onClick={() => void save()}><Icon name="save" />Save a backup</button>
         <label className="line">

@@ -101,7 +101,7 @@ export function Review({ day, settings, change }: Props) {
         ) : due.length ? (
           <section className="panel ready">
             <p className="big">{due.length}</p>
-            <p>{count(due.length, "word")} {due.length === 1 ? "is" : "are"} {finished ? "still " : ""}ready to review.</p>
+            <p>{due.length === 1 ? "word" : "words"} {finished ? "still " : ""}ready to review</p>
             <Choice name="front" legend="Show each word" options={FRONTS} value={settings.front} set={(front) => change({ front })} />
             <button className="main" onClick={begin}>{finished ? "Review more" : "Start"}</button>
             <p className="keys soft">On a keyboard, Space shows the answer, and 1, 2 and 3 stand for Forgot, Hard and Knew it.</p>
@@ -130,7 +130,7 @@ export function Review({ day, settings, change }: Props) {
       <div className="flash">
         <div className="face">
           {inside && !open && <Sentence tokens={w.sentence} hit={w.hit} tashkil={settings.tashkil} />}
-          {(!inside || open) && <strong lang="ar" dir="rtl" className="ar">{open || settings.tashkil ? w.token[2] : w.token[1]}</strong>}
+          {(!inside || open) && <strong lang="ar" dir="rtl" className="ar" style={{ "--letters": w.token[1].length } as React.CSSProperties}>{open || settings.tashkil ? w.token[2] : w.token[1]}</strong>}
         </div>
         {open && (
           <div className="answer" ref={answer} tabIndex={-1} aria-label="Answer">
@@ -170,7 +170,7 @@ function Progress({ words }: { words: Saved[] }) {
       <ul className="legend">
         {parts.map(([l, name, n]) => <li key={l}><i className={`dot ${l}`} aria-hidden="true" /><b>{n}</b> {name}</li>)}
       </ul>
-      <p className="soft small">A word counts as known when it stays away for three weeks or more.</p>
+      <p className="soft small">Known words come back after three weeks or more.</p>
     </section>
   );
 }

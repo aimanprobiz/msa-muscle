@@ -21,7 +21,7 @@ export function Account() {
     return (
       <section className="panel">
         <h2>All your devices</h2>
-        <p className="soft">Sign in to have your books, saved words, bookmarks and reading place on your phone and your computer. Without an account they stay on this device.</p>
+        <p className="soft">Sign in to keep your books and words on your phone and computer.</p>
         <div className="adds">
           <button className="google" disabled={opening} onClick={() => void signIn()}><Google />{opening ? "One moment…" : "Sign in with Google"}</button>
         </div>
@@ -102,27 +102,6 @@ export function AccountButton() {
         <p className="soft small middle">It's free. The app also works without signing in.</p>
       </Sheet>
     </>
-  );
-}
-
-const LATER = "msa-sign-in-later";
-/** Said once on the home screen, until you sign in or put it away. */
-export function Invite() {
-  const { email, opening } = useAccount();
-  const [away, setAway] = useState(() => !!localStorage.getItem(LATER));
-  if (!canSync || email || opening || away) return null;
-  return (
-    <section className="panel invite">
-      <Icon name="devices" />
-      <div>
-        <h2>Read on your phone and computer</h2>
-        <p className="soft">Sign in to keep your books and saved words safe, and the same on every device.</p>
-      </div>
-      <div className="adds">
-        <GoogleButton />
-        <button className="later" onClick={() => { localStorage.setItem(LATER, "1"); setAway(true); }}>Not now</button>
-      </div>
-    </section>
   );
 }
 

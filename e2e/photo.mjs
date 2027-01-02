@@ -48,6 +48,7 @@ await run(4190, async ({ app, browser, check, name, options }) => {
 
   await page.goto(app);
   await button("Photograph pages").click();
+  await page.locator(".import").waitFor();
   const camera = page.locator("input[capture]");
   check(`${name}: the camera is offered on a phone only`, (await camera.count()) === (name === "phone" ? 1 : 0));
   await shot("photo-start");

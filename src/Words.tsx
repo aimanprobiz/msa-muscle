@@ -57,11 +57,13 @@ export function Words({ day, settings, change: set }: { day: number; settings: S
       {kept.length > 0 && !list.length && <p className="lead">{find ? "No saved word matches this." : "No words here yet."}</p>}
       {list.length > 0 && <ul className="words">
         {list.map((w) => {
+          // a new word that is ready is the usual case, and needs no words
+          const state = [levelOf(w) !== "new" && levelName(levelOf(w)), w.due > day && `Back ${inDays(w.due - day)}`].filter(Boolean).join(" · ");
           const facts = (
             <>
               <span>{meaningOf(w.entry)?.text ?? "No meaning found"}</span>
               <span lang="ar" dir="rtl" className="ar">{w.token[2]}</span>
-              <span className="soft when"><i className={`dot ${levelOf(w)}`} aria-hidden="true" />{levelName(levelOf(w))} · {w.due <= day ? "Ready to review" : `Back ${inDays(w.due - day)}`}</span>
+              {state && <span className="soft when">{levelOf(w) !== "new" && <i className={`dot ${levelOf(w)}`} aria-hidden="true" />}{state}</span>}
             </>
           );
           return picked ? (
@@ -74,12 +76,12 @@ export function Words({ day, settings, change: set }: { day: number; settings: S
           ) : (
             <li key={w.id}>
               <button className="open" aria-expanded={open === w.id} onClick={() => setOpen(open === w.id ? undefined : w.id)}>{facts}</button>
-              <button className="icon-only bin" aria-label={`Delete ${w.token[2]}`} onClick={() => change([w], true)}><Icon name="trash" /></button>
               {open === w.id && (
                 <div className="answer">
                   <WordDetails token={w.token} sentence={w.sentence} entry={w.entry} here={false} settings={settings} change={set} />
                   <Sentence tokens={w.sentence} hit={w.hit} tashkil />
                   <p className="soft from">From <bdi>{w.book}</bdi></p>
+                  <button className="line danger bin" onClick={() => change([w], true)}><Icon name="trash" />Delete word</button>
                 </div>
               )}
             </li>

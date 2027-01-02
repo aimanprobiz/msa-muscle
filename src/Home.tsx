@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { mainOf, parseFile, type Book, type EnglishFile } from "./book";
 import { Cover } from "./Cover";
 import { forgetBook } from "./prep/desk";
-import { AccountButton, Invite, Returning } from "./SignIn";
+import { AccountButton, Returning } from "./SignIn";
 import { useWords } from "./saved";
 import { loadPlace, removeBook, saveBook, saveEnglish, type Place } from "./store";
 import { Bar, Icon, Sheet } from "./ui";
@@ -60,6 +60,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
 
   if (!places) return null;
   const last = books.reduce<Book | undefined>((a, b) => (!a || (places[b.id]?.at ?? 0) > (places[a.id]?.at ?? 0) ? b : a), undefined);
+  const others = books.filter((b) => b !== last);
   const ways = <Ways add={(f) => void add(f.text().then(parseFile))} bring={bring} />;
   const news = (
     <>
@@ -80,7 +81,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
           {ways}
         </section>
         <Returning />
-        <p className="soft small">Your books are kept on this device and work without internet. If you have a backup file, <a href="#/settings">restore it in Settings</a>.</p>
+        <p className="soft small">Books work without internet. Have a backup? <a href="#/settings">Restore it in Settings</a>.</p>
       </main>
     );
   }
@@ -89,7 +90,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
     <main className="screen">
       <div className="head top"><h1>Assalamu alaikum</h1><AccountButton /></div>
       {news}
-      <Continue book={last} place={places[last.id]} open={() => open(last.id)} />
+      <Continue book={last} place={places[last.id]} open={() => open(last.id)} options={() => setChosen(last)} />
       {saved > 0 && (
         <a className={due ? "strip" : "strip calm"} href="#/review">
           <Icon name="review" />
@@ -98,15 +99,13 @@ export function Home({ books, due, refresh, open, bring }: Props) {
         </a>
       )}
 
-      <Invite />
-
-      <section>
+      <section className="panel">
         <div className="head">
-          <h2>Your books</h2>
-          <button className="soft-button" onClick={() => setAdding(true)}><Icon name="add" />Add</button>
+          <h2>{others.length ? "Your other books" : "Read something else"}</h2>
+          <button className="soft-button" onClick={() => setAdding(true)}><Icon name="add" />Add a book</button>
         </div>
-        <ul className="books">
-          {books.map((b) => (
+        {others.length > 0 && <ul className="books">
+          {others.map((b) => (
             <li key={b.id}>
               <button className="open" onClick={() => open(b.id)}>
                 <Cover id={b.id} title={b.title} author={b.author} />
@@ -116,7 +115,7 @@ export function Home({ books, due, refresh, open, bring }: Props) {
               <button className="icon-only" aria-label={`Options for ${b.titleEn ?? b.title}`} onClick={() => setChosen(b)}><Icon name="more" /></button>
             </li>
           ))}
-        </ul>
+        </ul>}
       </section>
 
       <Sheet open={adding} close={() => setAdding(false)} title="Add a book">{ways}</Sheet>
@@ -138,14 +137,14 @@ function Sample({ open }: { open: () => void }) {
       <Cover id="sample-story" title="مكتبة جدي" author="قصة قصيرة" />
       <div>
         <h2>My grandfather's library</h2>
-        <p className="now"><span>A short story in simple Arabic, with English. Ready to read now.</span></p>
+        <p className="now"><span>A short story in simple Arabic, with English</span></p>
       </div>
-      <button onClick={(e) => { e.stopPropagation(); open(); }}><Icon name="book" />Try this story</button>
+      <button className="main" onClick={(e) => { e.stopPropagation(); open(); }}><Icon name="book" />Try this story</button>
     </section>
   );
 }
 
-function Continue({ book, place, open }: { book: Book; place?: Place; open: () => void }) {
+function Continue({ book, place, open, options }: { book: Book; place?: Place; open: () => void; options: () => void }) {
   const chapter = place && place.chapter >= 0 ? book.chapters[mainOf(book, Math.min(place.chapter, book.chapters.length - 1))] : undefined;
   return (
     <section className="continue" aria-label="Continue reading" onClick={open}>
@@ -164,7 +163,8 @@ function Continue({ book, place, open }: { book: Book; place?: Place; open: () =
           </>
         ) : null}
       </div>
-      <button onClick={(e) => { e.stopPropagation(); open(); }}><Icon name="book" />{chapter ? "Continue reading" : "Start the book"}</button>
+      <button className="icon-only" aria-label={`Options for ${book.titleEn ?? book.title}`} onClick={(e) => { e.stopPropagation(); options(); }}><Icon name="more" /></button>
+      <button className="main" onClick={(e) => { e.stopPropagation(); open(); }}><Icon name="book" />{chapter ? "Continue reading" : "Start the book"}</button>
     </section>
   );
 }
@@ -180,25 +180,25 @@ function Ways({ add, bring }: { add: (f: File) => void; bring: Props["bring"] })
   };
   return (
     <div className="ways">
-      <h3>With a full English translation</h3>
+      <h3>With full English</h3>
       <label>
         <Icon name="book" />
-        <span><b>Add a book file</b><span className="soft">A .json file made for this app, with tashkil</span></span>
+        <span><b>Add a book file</b><span className="soft">A book made for MSA Muscle</span></span>
         <input type="file" accept=".json,application/json" onChange={pick(add)} />
       </label>
-      <h3>With only a rough English translation</h3>
+      <h3>With rough automatic English</h3>
       <label>
         <Icon name="file" />
-        <span><b>Add a PDF</b><span className="soft">The app adds the tashkil and explains the words</span></span>
+        <span><b>Add a PDF</b><span className="soft">Tashkil and word meanings are added for you</span></span>
         <input type="file" accept=".pdf,application/pdf" onChange={pick((file) => bring({ file }))} />
       </label>
       <button onClick={() => bring({ photos: true })}>
         <Icon name="camera" />
-        <span><b>Photograph pages</b><span className="soft">The app reads the words from photos of a book</span></span>
+        <span><b>Photograph pages</b><span className="soft">From a printed book</span></span>
       </button>
       <button onClick={() => bring({})}>
         <Icon name="paste" />
-        <span><b>Paste a text</b><span className="soft">Any Arabic text that you copied</span></span>
+        <span><b>Paste a text</b><span className="soft">Any Arabic you copied</span></span>
       </button>
     </div>
   );

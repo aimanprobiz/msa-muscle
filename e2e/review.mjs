@@ -72,6 +72,7 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await shot("words-deleted");
   await page.reload();
   check(`${name}: a deleted word stays deleted`, await rows.first().waitFor().then(() => count(2)));
+  await rows.first().locator(".open").click();
   await rows.first().getByRole("button", { name: /^Delete/ }).click();
   await count(1);
   await button("Undo").click();
@@ -125,13 +126,13 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await tab("Settings");
   await shot("settings");
   const look = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  const dark = "rgb(17, 20, 27)", light = "rgb(246, 247, 245)";
+  const dark = "rgb(15, 29, 24)", light = "rgb(246, 247, 245)";
   check(`${name}: the app opens dark unless told otherwise`, (await look()) === dark, await look());
   for (const [pick, want] of [["Light", light], ["Automatic", name === "phone" ? light : dark], ["Dark", dark]]) {
     await page.getByRole("radio", { name: pick, exact: true }).click();
     await page.waitForTimeout(400);
     await page.reload();
-    await page.getByText("Default look").waitFor();
+    await page.getByText("Appearance").waitFor();
     await page.waitForTimeout(400);
     check(`${name}: ${pick} is remembered`, (await look()) === want, await look());
   }
@@ -158,13 +159,13 @@ await start(4184, async ({ app, browser, check, name, options }) => {
 
   // files that can't be read say so, and the app goes on
   await page2.goto(app);
-  await page2.getByRole("button", { name: "Add", exact: true }).click();
+  await page2.getByRole("button", { name: "Add a book", exact: true }).click();
   for (const [chapters, why] of [[[], "has no chapters"], [[{ title: "x", paras: [null] }], "is damaged"]]) {
     const book = { format: "msa-muscle-book", version: 1, id: "bad", title: "x", entries: [], chapters };
     await page2.setInputFiles("input[accept*=json]", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(book)) });
     await page2.getByRole("alert").getByText(why).waitFor();
-    check(`${name}: a book that ${why} is refused`, (await page2.locator(".books > li").count()) === 1);
-    await page2.getByRole("button", { name: "Add", exact: true }).click();
+    check(`${name}: a book that ${why} is refused`, (await page2.getByRole("button", { name: /^Options for/ }).count()) === 1);
+    await page2.getByRole("button", { name: "Add a book", exact: true }).click();
   }
   await other.close();
 
@@ -175,7 +176,7 @@ await start(4184, async ({ app, browser, check, name, options }) => {
   await page.clock.install({ time: Date.now() + 3 * 86_400_000 });
   await page.reload();
   await tab("Review");
-  await page.getByText("3 words are ready").waitFor();
+  await page.getByText("words ready to review").waitFor();
   await page.getByLabel("In its sentence").check();
   await button("Start").click();
   await page.locator(".face mark").waitFor();

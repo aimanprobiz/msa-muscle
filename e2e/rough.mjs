@@ -19,7 +19,7 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await page.goto(app);
   await page.getByText("Paste a text").waitFor();
   await shot("add");
-  check(`${name}: adding says which books have full English`, await page.getByRole("heading", { name: "With only a rough English translation" }).isVisible());
+  check(`${name}: adding says which books have full English`, await page.getByRole("heading", { name: "With rough automatic English" }).isVisible());
   await page.getByText("Paste a text").click();
   await page.locator("textarea").fill(TEXT);
   await button("Start reading").click();
@@ -115,7 +115,7 @@ await run(4191, async ({ app, browser, check, name, options }) => {
   await ctx.setOffline(false);
   await button("Home").click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  const all = page.getByRole("switch", { name: "Full warning on rough English" });
+  const all = page.getByRole("switch", { name: "Detailed translation warning" });
   check(`${name}: Settings can bring it back`, (await all.getAttribute("aria-checked")) === "false");
   await all.click();
   check(`${name}: and it is on again`, (await all.getAttribute("aria-checked")) === "true");

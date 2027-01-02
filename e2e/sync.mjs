@@ -97,10 +97,7 @@ try {
   await button(phone, "Sign in").click();
   check("phone: the sign-in at the top opens", await phone.locator("dialog[open] .google").isVisible());
   await phone.locator("dialog[open]").getByRole("button", { name: "Close" }).click();
-  await button(phone, "Not now").click();
-  await phone.goto(app);
-  await button(phone, "Sign in").waitFor();
-  check("phone: the card stays away after Not now", !(await phone.locator(".invite").count()));
+  check("phone: signing in is offered once on the home screen", (await phone.locator("main").getByRole("button", { name: /^Sign in/ }).count()) === 1);
   await settings(phone);
   if (shots) await phone.screenshot({ path: `${shots}/phone-signed-out.png` });
   await signIn(phone);

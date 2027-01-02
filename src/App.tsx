@@ -71,7 +71,7 @@ export function App() {
     else root.dataset.theme = settings.theme;
     // the bar of the phone or browser follows the colours of the app
     for (const m of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) {
-      m.content = (settings.theme === "device" ? m.media.includes("dark") : settings.theme === "dark") ? "#11141b" : "#f6f7f5";
+      m.content = (settings.theme === "device" ? m.media.includes("dark") : settings.theme === "dark") ? "#0f1d18" : "#f6f7f5";
     }
   }, [settings.theme]);
 
