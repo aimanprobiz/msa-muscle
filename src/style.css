@@ -339,7 +339,8 @@ p.where .ar { font-size: 1.1875rem; overflow: hidden; text-overflow: ellipsis; }
 .arrow { width: 48px; height: 44px; padding: 0; flex: none; display: grid; place-items: center; border-radius: 22px; }
 .arrow.back .icon { transform: scaleX(-1); }
 
-.english { position: absolute; inset-block: 0; overflow: auto; padding-block: 1.25rem; background: var(--paper); font-size: 1.0625rem; line-height: 1.65; }
+/* it scrolls by itself, so it has to say again that a swipe sideways is ours */
+.english { position: absolute; inset-block: 0; overflow: auto; touch-action: pan-y pinch-zoom; padding-block: 1.25rem; background: var(--paper); font-size: 1.0625rem; line-height: 1.65; }
 .english p { margin: 0 0 0.75rem; }
 .english h3 { font-size: 1.125rem; line-height: 1.4; margin: 0 0 0.75rem; color: var(--green); }
 .english > * + h3 { margin-top: 1.25rem; }

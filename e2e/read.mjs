@@ -337,5 +337,32 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await guest.locator('.flow [data-chapter="0"] [data-word="0"]').first().click();
   check(`${name}: the story on the welcome screen opens, and its words have meanings`, (await guest.locator(".card .gloss").innerText()) === "he went", await guest.locator(".card .gloss").innerText());
   if (shots) await still(guest).then(() => guest.screenshot({ path: `${shots}/${name}-story.png` }));
+  if (name === "phone") {
+    // a real finger, which the browser may take for scrolling
+    const cdp = await fresh.newCDPSession(guest);
+    const finger = async (dx, dy) => {
+      const at = (i) => [{ x: 195 + dx * (i / 10 - 0.5), y: 420 + dy * (i / 10 - 0.5) }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+      for (let i = 1; i <= 10; i++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i) });
+        await guest.waitForTimeout(12);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await still(guest);
+    };
+    const where = () => guest.locator(".pager [role=status] > span").innerText(), text = () => guest.locator(".english").innerText();
+    await guest.keyboard.press("Escape");
+    await guest.getByRole("button", { name: "English", exact: true }).click();
+    await guest.locator(".english").waitFor();
+    const from = [await where(), await text()];
+    await finger(160, 0);
+    const to = [await where(), await text()];
+    check(`${name}: a finger swipes to the next page in English`, to[0] !== from[0] && to[1] !== from[1], `${from[0]}, ${to[0]}`);
+    await finger(-160, 10);
+    check(`${name}: a finger swipes back in English`, (await where()) === from[0] && (await text()) === from[1]);
+    await guest.locator(".english").evaluate((e) => e.append(Object.assign(document.createElement("div"), { style: "height:2000px" })));
+    await finger(0, -200);
+    check(`${name}: a long English page still scrolls`, (await guest.locator(".english").evaluate((e) => e.scrollTop)) > 50 && (await where()) === from[0]);
+  }
   await fresh.close();
 });
