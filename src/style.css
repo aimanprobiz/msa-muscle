@@ -260,6 +260,9 @@ header { z-index: 2; display: grid; grid-template-columns: 48px minmax(0, 1fr) 4
 /* where the tools were, so that it covers no text */
 .tip { position: fixed; z-index: 2; inset: auto 1rem calc(1.5rem + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; padding: 0.6rem 1rem; border-radius: 22px; background: var(--field); font-size: 0.9375rem; text-align: center; text-wrap: balance; pointer-events: none; }
 .tip:empty { display: none; }
+/* over the page number, so that it covers no text */
+.tip.first { bottom: calc(2px + env(safe-area-inset-bottom)); background: var(--wash); color: var(--green); font-weight: 600; animation: appear 0.4s 0.8s backwards; }
+@keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 .scrim { position: fixed; inset: 0; z-index: 3; background: rgb(10 20 16 / 0.35); }
 .menu { position: fixed; z-index: 4; inset: auto 0 0; max-height: 85dvh; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); background: var(--sheet); border-radius: 24px 24px 0 0; box-shadow: var(--lift); }
 .contents { height: 80dvh; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
@@ -516,6 +519,7 @@ dd em { font-style: normal; color: var(--soft); }
   .tools { position: fixed; inset: auto max(14px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); padding: 5px; border-radius: 24px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 6px 24px rgb(0 0 0 / 0.08); }
   .tools .tool { flex: 1; min-width: 0; min-height: 52px; }
   .pager { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .tip.first { bottom: calc(81px + env(safe-area-inset-bottom)); }
 }
 /* a phone on its side: the page needs the height */
 @media (max-height: 480px) {
@@ -536,7 +540,7 @@ dd em { font-style: normal; color: var(--soft); }
 .beside { grid-row: 2 / 4; grid-column: 2; min-height: 0; overflow: auto; background: var(--sheet); border-left: 1px solid var(--line); }
 .beside .menu { position: static; width: auto; max-height: none; height: 100%; align-content: start; border: 0; border-radius: 0; box-shadow: none; }
 .hint { display: grid; gap: 0.4rem; padding: 1.75rem 1.25rem; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
 /* the look that Google asks for: its logo in its colours on white, or on black in the dark */
 .google { display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 48px; padding: 0 1.25rem; border-radius: 12px; border: 1px solid #747775; background: #fff; color: #1f1f1f; font-weight: 600; cursor: pointer; }

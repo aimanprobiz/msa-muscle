@@ -44,9 +44,11 @@ export interface Settings {
   smallWarning: boolean;
   /** has been told how to bring the tools back while reading */
   toldTools: boolean;
+  /** has tapped a word, so nobody needs to say that you can */
+  tappedWord: boolean;
 }
 
-export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false, smallWarning: false, toldTools: false };
+export const defaults: Settings = { tashkil: true, size: 30, theme: "dark", front: "word", deep: false, smallWarning: false, toldTools: false, tappedWord: false };
 
 let opening: Promise<IDBDatabase> | undefined;
 

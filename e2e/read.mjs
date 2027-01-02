@@ -72,12 +72,12 @@ await start(4181, async ({ app, browser, check, name, options }) => {
     });
     await still(page);
     check(`${name}: a swipe to the right turns to the next page`, (await onPage(page))[0] === pages.at(-1)[0]);
-    check(`${name}: a swipe puts the tools away, and the first time it says how to get them back`, !(await page.locator(".tools").isVisible()) && (await page.locator(".tip").innerText()).includes("top or bottom"));
+    check(`${name}: a swipe puts the tools away, and the first time it says how to get them back`, !(await page.locator(".tools").isVisible()) && (await page.locator(".tip:not(.first)").innerText()).includes("top or bottom"));
     await shot("no-tools");
     for (const [where, y] of [["bottom", options.viewport.height - 20], ["top", 20]]) {
       await page.mouse.click(options.viewport.width / 2, y);
       await page.locator(".tools").waitFor();
-      check(`${name}: a tap at the ${where} brings the tools back`, (await page.locator(".tip").innerText()) === "" && (await onPage(page))[0] === pages.at(-1)[0] && (await page.locator(".menu, .card").count()) === 0);
+      check(`${name}: a tap at the ${where} brings the tools back`, (await page.locator(".tip:not(.first)").innerText()) === "" && (await onPage(page))[0] === pages.at(-1)[0] && (await page.locator(".menu, .card").count()) === 0);
       if (where === "bottom") {
         await page.locator(".stage").click({ position: { x: options.viewport.width / 2, y: 3 } });
         await page.locator(".tools").waitFor({ state: "hidden" });
@@ -254,7 +254,7 @@ await start(4181, async ({ app, browser, check, name, options }) => {
       const moved = (await label()) !== origin;
       if (name === "phone" && /tap|swipe/.test(how)) {
         check(`${name}: ${how} puts the tools away`, !(await page.locator(".tools").isVisible()));
-        check(`${name}: ${how} doesn't give the tip again`, (await page.locator(".tip").innerText()) === "");
+        check(`${name}: ${how} doesn't give the tip again`, (await page.locator(".tip:not(.first)").innerText()) === "");
         await edge(0.5);
         await page.locator(".tools").waitFor();
       }
@@ -334,9 +334,20 @@ await start(4181, async ({ app, browser, check, name, options }) => {
   await guest.locator(".title-page").waitFor();
   await guest.getByRole("button", { name: "Contents", exact: true }).click();
   await guest.locator(".contents .toc button:not(.more)").first().click();
+  const hint = guest.locator(".tip.first");
+  if (name === "phone") {
+    await hint.waitFor();
+    await guest.waitForTimeout(1300);
+    const [h, p, t] = await Promise.all([hint, guest.locator(".stage"), guest.locator(".tools")].map((x) => x.boundingBox()));
+    check(`${name}: a new reader is told to tap a word, without covering the text or the tools`, h.y >= p.y + p.height && h.y + h.height <= t.y, `${Math.round(p.y + p.height)} ${Math.round(h.y)} ${Math.round(h.y + h.height)} ${Math.round(t.y)}`);
+    if (shots) await guest.screenshot({ path: `${shots}/${name}-hint.png` });
+  } else check(`${name}: the panel beside the book says it instead`, (await hint.count()) === 0);
   await guest.locator('.flow [data-chapter="0"] [data-word="0"]').first().click();
   check(`${name}: the story on the welcome screen opens, and its words have meanings`, (await guest.locator(".card .gloss").innerText()) === "he went", await guest.locator(".card .gloss").innerText());
   if (shots) await still(guest).then(() => guest.screenshot({ path: `${shots}/${name}-story.png` }));
+  await guest.keyboard.press("Escape");
+  await guest.waitForTimeout(300);
+  check(`${name}: after the first word it isn't said again`, (await hint.count()) === 0);
   if (name === "phone") {
     // a real finger, which the browser may take for scrolling
     const cdp = await fresh.newCDPSession(guest);

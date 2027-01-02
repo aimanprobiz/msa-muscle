@@ -521,6 +521,7 @@ export function Reader({ book, settings, change, close }: Props) {
   function pick(s: Spot | undefined) {
     if (s) setGlobe(undefined);
     setPanel(undefined);
+    if (s && !settings.tappedWord) change({ tappedWord: true });
     setPicked((old) => (s && old && old.join() === s.join() ? undefined : s));
   }
 
@@ -869,6 +870,8 @@ export function Reader({ book, settings, change, close }: Props) {
         <button className="arrow back" aria-label="Previous page" disabled={!value} onClick={() => turn(false)}><Icon name="back" /></button>
       </footer>
 
+      {/* until the first word is tapped. Beside a docked panel the panel says it */}
+      {!!section && !docked && !settings.tappedWord && !words.length && !picked && !english && !panel && !tip && <p className="tip first">Tap any word to see its meaning</p>}
       <p className="tip" role="status">{tip && !bars && sides === 1 && "Tap the top or bottom of the screen to bring the buttons back."}</p>
 
       {docked ? (
